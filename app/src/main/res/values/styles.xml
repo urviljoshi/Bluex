@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Bluex" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:navigationBarColor">#0f0b07</item>
+        <item name="android:statusBarColor">#120d09</item>
+    </style>
+</resources>

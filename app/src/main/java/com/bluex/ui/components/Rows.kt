@@ -1,0 +1,244 @@
+package com.bluex.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.bluex.data.model.CoverColor
+import com.bluex.data.model.Playlist
+import com.bluex.data.model.Track
+import com.bluex.ui.theme.Dim
+import com.bluex.ui.theme.Gold
+import com.bluex.ui.theme.Surface
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TrackRow(
+    modifier: Modifier = Modifier,
+    number: Int? = null,
+    title: String,
+    subtitle: String? = null,
+    duration: String? = null,
+    color: CoverColor? = null,
+    artworkUri: String? = null,
+    playing: Boolean = false,
+    liked: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    onToggleLike: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier
+            .then(modifier)
+            .fillMaxWidth()
+            .then(
+                if (onClick != null || onLongClick != null) {
+                    Modifier.combinedClickable(
+                        onClick = onClick ?: {},
+                        onLongClick = onLongClick,
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .background(if (playing) Surface else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(10.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (number != null) {
+            Text(
+                text = number.toString(),
+                modifier = Modifier.width(24.dp),
+                color = Dim,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        if (color != null) {
+            CoverArt(color = color, artworkUri = artworkUri, modifier = Modifier.size(40.dp), radius = 8.dp)
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = if (playing) Gold else MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    color = Dim,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        if (duration != null) {
+            Text(text = duration, color = Dim, style = MaterialTheme.typography.bodySmall)
+        }
+        if (onToggleLike != null) {
+            IconButton(onClick = onToggleLike, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    imageVector = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = if (liked) "Unlike" else "Like",
+                    tint = if (liked) Gold else Dim,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun TrackActionsDialog(
+    track: Track,
+    playlists: List<Playlist>,
+    liked: Boolean,
+    onDismiss: () -> Unit,
+    onPlayNext: (Track) -> Unit,
+    onAddToQueue: (Track) -> Unit,
+    onAddToPlaylist: (Playlist, Track) -> Unit,
+    onToggleLike: (Track) -> Unit,
+    onGoToAlbum: ((Track) -> Unit)? = null,
+    onGoToArtist: ((Track) -> Unit)? = null,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(track.title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { onPlayNext(track); onDismiss() }) {
+                    Icon(Icons.Rounded.SkipNext, contentDescription = null, tint = Gold)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Play next")
+                }
+                TextButton(onClick = { onAddToQueue(track); onDismiss() }) {
+                    Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = Gold)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Add to queue")
+                }
+                TextButton(onClick = { onToggleLike(track); onDismiss() }) {
+                    Icon(
+                        if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = null,
+                        tint = Gold,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(if (liked) "Unlike" else "Like")
+                }
+                if (onGoToAlbum != null) {
+                    TextButton(onClick = { onGoToAlbum(track); onDismiss() }) {
+                        Icon(Icons.Rounded.Album, contentDescription = null, tint = Gold)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Go to album")
+                    }
+                }
+                if (onGoToArtist != null) {
+                    TextButton(onClick = { onGoToArtist(track); onDismiss() }) {
+                        Icon(Icons.Rounded.Person, contentDescription = null, tint = Gold)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Go to artist")
+                    }
+                }
+                if (playlists.isNotEmpty()) {
+                    Text(
+                        text = "Add to playlist",
+                        color = Dim,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    playlists.forEach { playlist ->
+                        TextButton(onClick = { onAddToPlaylist(playlist, track); onDismiss() }) {
+                            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null, tint = Gold)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(playlist.name)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Done")
+            }
+        },
+        containerColor = Surface,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurface,
+    )
+}
+
+@Composable
+fun NavRow(
+    title: String,
+    subtitle: String,
+    color: CoverColor,
+    artworkUri: String? = null,
+    round: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CoverArt(color = color, artworkUri = artworkUri, modifier = Modifier.size(42.dp), radius = 8.dp, round = round)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(text = subtitle, color = Dim, style = MaterialTheme.typography.bodySmall)
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = Dim,
+        )
+    }
+}
+
+@Composable
+fun RowPadding(content: @Composable () -> Unit) {
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Spacer(modifier = Modifier.size(1.dp))
+            content()
+        }
+    }
+}

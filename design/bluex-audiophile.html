@@ -1,0 +1,365 @@
+<title>Bluex — The Audiophile · full screen set</title>
+<style>
+  :root{
+    --paper:#f6f3ee; --ink:#1a1712; --muted:#726a5e; --line:#e5ddd0; --card:#fffdf9; --accent:#b9772e;
+    --sans:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif;
+    --serif:Georgia,"Times New Roman",serif;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    /* app tokens (committed dark audiophile world) */
+    --bg:#120d09; --bg2:#1c1611; --surf:#241b13; --surf2:#2e2318;
+    --gold:#e6b25f; --gold-d:#c99a53; --wood:#8a5a34; --cream:#efe6d6; --dim:#a8916f; --line-w:#3a2c1d;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{ --paper:#100f0d; --ink:#efe9df; --muted:#9a9182; --line:#282420; --card:#1a1713; --accent:#e0a24d; }
+  }
+  :root[data-theme="light"]{ --paper:#f6f3ee; --ink:#1a1712; --muted:#726a5e; --line:#e5ddd0; --card:#fffdf9; --accent:#b9772e; }
+  :root[data-theme="dark"]{ --paper:#100f0d; --ink:#efe9df; --muted:#9a9182; --line:#282420; --card:#1a1713; --accent:#e0a24d; }
+
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:var(--paper); color:var(--ink); font-family:var(--sans); -webkit-font-smoothing:antialiased; line-height:1.5; }
+  .wrap{ max-width:1240px; margin:0 auto; padding:clamp(26px,5vw,60px) clamp(16px,4vw,40px) 90px; }
+
+  .eyebrow{ font-size:12px; letter-spacing:.22em; text-transform:uppercase; color:var(--accent); font-weight:700; margin:0 0 12px; }
+  h1{ font-family:var(--serif); font-weight:700; font-size:clamp(30px,5vw,50px); line-height:1.05; margin:0 0 16px; letter-spacing:-.01em; text-wrap:balance; }
+  .lede{ max-width:64ch; color:var(--muted); font-size:clamp(15px,1.5vw,17px); margin:0; }
+  .lede b{ color:var(--ink); font-weight:600; }
+
+  /* style guide strip */
+  .guide{ display:flex; flex-wrap:wrap; gap:26px; margin:30px 0 6px; padding:20px 22px; border:1px solid var(--line);
+    border-radius:16px; background:var(--card); align-items:center; }
+  .guide h3{ font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); margin:0 0 10px; font-weight:700; }
+  .pal{ display:flex; gap:8px; }
+  .pal .s{ width:34px; height:34px; border-radius:9px; box-shadow:inset 0 0 0 1px rgba(0,0,0,.15); position:relative; }
+  .pal .s small{ position:absolute; bottom:-17px; left:0; font-size:8.5px; color:var(--muted); white-space:nowrap; font-family:var(--mono); }
+  .typ{ line-height:1.2; }
+  .typ .big{ font-family:var(--serif); font-size:24px; } .typ .sm{ font-family:var(--sans); font-size:12px; color:var(--muted); letter-spacing:.02em; }
+
+  .screens{ display:grid; grid-template-columns:repeat(auto-fit,minmax(272px,1fr)); gap:clamp(22px,3vw,36px); margin-top:44px; }
+  .col{ display:flex; flex-direction:column; align-items:center; }
+  .cap{ margin:16px 0 0; text-align:center; }
+  .cap b{ font-family:var(--serif); font-size:17px; font-weight:700; } .cap span{ display:block; font-size:12.5px; color:var(--muted); margin-top:3px; max-width:28ch; }
+
+  /* phone frame */
+  .phone{ width:264px; height:540px; border-radius:42px; padding:9px; position:relative;
+    background:linear-gradient(150deg,#39332b,#0d0a07); box-shadow:0 26px 44px -22px rgba(0,0,0,.6), inset 0 0 0 1px rgba(230,178,95,.12); }
+  .screen{ width:100%; height:100%; border-radius:34px; overflow:hidden; position:relative; display:flex; flex-direction:column;
+    background:linear-gradient(#1c1611,#120d09); color:var(--cream); font-family:var(--sans); }
+  .notch{ position:absolute; top:11px; left:50%; transform:translateX(-50%); width:70px; height:19px; background:#080604; border-radius:12px; z-index:40; }
+  .stat{ display:flex; justify-content:space-between; align-items:center; font-size:10px; font-weight:600; padding:12px 20px 0; color:var(--dim); }
+
+  /* app bar */
+  .abar{ display:flex; align-items:center; justify-content:space-between; padding:16px 20px 10px; }
+  .abar .brand{ font-family:var(--serif); font-size:22px; font-weight:700; letter-spacing:.01em; }
+  .abar .brand b{ color:var(--gold); font-style:italic; }
+  .abar svg{ width:20px; height:20px; color:var(--dim); }
+  .sect{ font-family:var(--serif); font-size:15px; font-weight:700; padding:4px 20px 10px; color:var(--cream); }
+  .sect.small{ font-size:11px; text-transform:uppercase; letter-spacing:.16em; color:var(--dim); font-family:var(--sans); font-weight:700; }
+
+  .body{ flex:1; overflow:hidden; display:flex; flex-direction:column; }
+
+  /* covers */
+  .cov{ border-radius:10px; position:relative; overflow:hidden; box-shadow:0 8px 18px -10px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.05); }
+  .c1{ background:linear-gradient(135deg,#7a3b2e,#2b1712); }
+  .c2{ background:linear-gradient(135deg,#2c4a52,#12232a); }
+  .c3{ background:linear-gradient(135deg,#6d5a2a,#2a2110); }
+  .c4{ background:linear-gradient(135deg,#4a2f5c,#1d1226); }
+  .c5{ background:linear-gradient(160deg,#b9772e,#5c3411); }
+  .c6{ background:linear-gradient(135deg,#33403a,#141b18); }
+  .cov:after{ content:""; position:absolute; inset:0; background:radial-gradient(circle at 28% 24%,rgba(255,255,255,.25),transparent 46%); }
+
+  /* horizontal rail */
+  .rail{ display:flex; gap:12px; padding:2px 20px 6px; overflow-x:auto; }
+  .rcard{ flex:0 0 106px; }
+  .rcard .cov{ width:106px; height:106px; }
+  .rcard b{ display:block; font-size:11.5px; margin:8px 2px 1px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .rcard span{ display:block; font-size:10px; color:var(--dim); padding:0 2px; }
+
+  /* album grid */
+  .agrid{ display:grid; grid-template-columns:1fr 1fr; gap:14px; padding:4px 20px 10px; }
+  .acell b{ display:block; font-size:12px; margin:8px 2px 1px; font-weight:600; }
+  .acell span{ display:block; font-size:10px; color:var(--dim); padding:0 2px; }
+  .acell .cov{ width:100%; aspect-ratio:1; }
+
+  /* list rows */
+  .rows{ padding:2px 8px; }
+  .row{ display:flex; align-items:center; gap:12px; padding:9px 12px; border-radius:10px; }
+  .row .num{ width:16px; text-align:center; font-size:11px; color:var(--dim); font-variant-numeric:tabular-nums; }
+  .row .rc{ width:38px; height:38px; border-radius:7px; flex:0 0 auto; }
+  .row .txt{ flex:1; min-width:0; } .row .txt b{ display:block; font-size:12.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row .txt span{ display:block; font-size:10.5px; color:var(--dim); }
+  .row .dur{ font-size:10.5px; color:var(--dim); font-variant-numeric:tabular-nums; }
+  .row.play{ background:var(--surf); }
+  .row.play .txt b{ color:var(--gold); }
+
+  /* mini player */
+  .mini{ margin:0 12px 8px; background:var(--surf); border:1px solid var(--line-w); border-radius:14px; padding:8px 10px;
+    display:flex; align-items:center; gap:10px; position:relative; overflow:hidden; }
+  .mini .mc{ width:36px; height:36px; border-radius:8px; flex:0 0 auto; }
+  .mini .mt{ flex:1; min-width:0; } .mini .mt b{ display:block; font-size:11.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mini .mt span{ font-size:9.5px; color:var(--dim); }
+  .mini .mp{ width:30px; height:30px; border-radius:50%; background:var(--gold); color:#170f07; display:flex; align-items:center; justify-content:center; }
+  .mini .mp svg{ width:14px; height:14px; }
+  .mini .mnext{ width:20px; height:20px; color:var(--dim); }
+  .mini .mline{ position:absolute; left:0; bottom:0; height:2px; width:42%; background:var(--gold); }
+
+  /* tab bar */
+  .tabs{ display:flex; justify-content:space-around; padding:10px 14px 16px; border-top:1px solid var(--line-w); background:#0f0b07; }
+  .tab{ display:flex; flex-direction:column; align-items:center; gap:4px; font-size:9px; color:var(--dim); letter-spacing:.03em; }
+  .tab svg{ width:20px; height:20px; }
+  .tab.on{ color:var(--gold); }
+
+  /* search */
+  .sbar{ margin:6px 20px 12px; background:var(--surf); border:1px solid var(--line-w); border-radius:12px; padding:10px 12px;
+    display:flex; align-items:center; gap:9px; color:var(--dim); font-size:13px; }
+  .sbar svg{ width:16px; height:16px; }
+  .chips{ display:flex; flex-wrap:wrap; gap:8px; padding:2px 20px 14px; }
+  .chip{ font-size:11px; padding:6px 12px; border-radius:100px; border:1px solid var(--line-w); color:var(--cream); }
+  .chip.g{ background:var(--gold); color:#170f07; border-color:var(--gold); }
+
+  /* album detail header */
+  .adhead{ display:flex; flex-direction:column; align-items:center; padding:8px 20px 4px; text-align:center; }
+  .adhead .big{ width:150px; height:150px; border-radius:12px; }
+  .adhead h2{ font-family:var(--serif); font-size:21px; font-weight:700; margin:16px 0 2px; }
+  .adhead p{ font-size:12px; color:var(--gold-d); margin:0; }
+  .adhead .yr{ color:var(--dim); font-size:10.5px; margin-top:4px; }
+  .adbtns{ display:flex; gap:12px; padding:14px 20px 6px; }
+  .btn{ flex:1; border-radius:100px; padding:11px; font-size:13px; font-weight:700; display:flex; align-items:center; justify-content:center; gap:7px; }
+  .btn svg{ width:16px; height:16px; }
+  .btn.pri{ background:linear-gradient(#e6b25f,#c1852f); color:#170f07; }
+  .btn.sec{ background:var(--surf); color:var(--cream); border:1px solid var(--line-w); }
+
+  /* now playing (vinyl) */
+  .npbar{ display:flex; align-items:center; justify-content:space-between; padding:14px 22px 6px; font-size:10px; letter-spacing:.18em; text-transform:uppercase; color:var(--gold-d); }
+  .deck{ position:relative; width:196px; height:196px; margin:14px auto 6px; }
+  .disc{ width:196px; height:196px; border-radius:50%; background:repeating-radial-gradient(circle at 50% 50%,#0c0c0d 0 2px,#17171a 2px 4px); position:relative; box-shadow:0 16px 34px -14px rgba(0,0,0,.75); animation:spin 5s linear infinite; }
+  .disc:before{ content:""; position:absolute; inset:0; margin:auto; width:78px; height:78px; border-radius:50%; background:radial-gradient(circle at 40% 35%,#e6b25f,#b9772e); box-shadow:inset 0 0 0 4px #120d09; }
+  .disc:after{ content:""; position:absolute; inset:0; margin:auto; width:8px; height:8px; border-radius:50%; background:#120d09; z-index:2; }
+  .arm{ position:absolute; top:-6px; right:2px; width:74px; height:74px; z-index:5; }
+  .arm .pivot{ position:absolute; top:0; right:0; width:18px; height:18px; border-radius:50%; background:linear-gradient(#d9c6a3,#9c8354); box-shadow:0 2px 5px rgba(0,0,0,.5); }
+  .arm .rod{ position:absolute; top:8px; right:8px; width:3px; height:64px; background:linear-gradient(#cbbb95,#8a744a); transform-origin:top; transform:rotate(35deg); border-radius:3px; }
+  .npmeta{ text-align:center; padding:6px 22px 0; } .npmeta .t{ font-family:var(--serif); font-size:21px; font-weight:700; margin:0 0 3px; }
+  .npmeta .a{ font-size:12.5px; color:var(--gold-d); margin:0; letter-spacing:.03em; }
+  .prog{ padding:16px 24px 4px; } .track{ height:4px; border-radius:4px; background:#3a2f20; position:relative; }
+  .track .fill{ position:absolute; inset:0 55% 0 0; border-radius:4px; background:linear-gradient(90deg,#c99a53,#e6b25f); }
+  .track .knob{ position:absolute; top:50%; left:45%; width:11px; height:11px; border-radius:50%; transform:translate(-50%,-50%); background:#f0d79a; }
+  .ttime{ display:flex; justify-content:space-between; font-size:9.5px; color:var(--gold-d); margin-top:6px; font-variant-numeric:tabular-nums; }
+  .npctrl{ display:flex; align-items:center; justify-content:space-between; padding:16px 30px 24px; }
+  .npctrl svg{ width:22px; height:22px; color:var(--cream); }
+  .npplay{ width:62px; height:62px; border-radius:50%; background:linear-gradient(#e6b25f,#c1852f); color:#170f07; display:flex; align-items:center; justify-content:center; box-shadow:0 10px 20px -8px #c1852f; }
+  .npplay svg{ width:26px; height:26px; color:#170f07; }
+
+  .fade{ height:26px; flex:0 0 auto; }
+
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+  @media (prefers-reduced-motion:reduce){ .disc{ animation:none; } }
+
+  footer.foot{ margin-top:58px; padding-top:26px; border-top:1px solid var(--line); color:var(--muted); font-size:14px; max-width:72ch; }
+  footer.foot b{ color:var(--ink); }
+  .scrollnote{ font-size:12px; color:var(--muted); margin-top:8px; }
+</style>
+
+<div class="wrap">
+  <p class="eyebrow">Bluex · Direction 03 — The Audiophile</p>
+  <h1>The full app, in walnut &amp; gold.</h1>
+  <p class="lede">The complete screen set in the direction you picked: <b>deep walnut, warm gold, serif headings, a spinning record</b>. Premium and calm — a hi-fi you carry. This is the visual spec the build will follow.</p>
+
+  <div class="guide">
+    <div>
+      <h3>Palette</h3>
+      <div class="pal">
+        <div class="s" style="background:#120d09"><small>ink #120d09</small></div>
+        <div class="s" style="background:#241b13"><small>surface</small></div>
+        <div class="s" style="background:#8a5a34"><small>wood</small></div>
+        <div class="s" style="background:#e6b25f"><small>gold</small></div>
+        <div class="s" style="background:#efe6d6"><small>cream</small></div>
+      </div>
+    </div>
+    <div class="typ">
+      <h3>Type</h3>
+      <div class="big">Georgia — headings</div>
+      <div class="sm">Helvetica Neue — UI · labels · data</div>
+    </div>
+  </div>
+
+  <div class="screens">
+
+    <!-- HOME / LIBRARY -->
+    <div class="col">
+      <div class="phone"><div class="notch"></div><div class="screen">
+        <div class="stat"><span>9:41</span><span>▮▮▮ 100%</span></div>
+        <div class="abar"><div class="brand">Blu<b>ex</b></div>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg></div>
+        <div class="body">
+          <div class="sect small">Recently played</div>
+          <div class="rail">
+            <div class="rcard"><div class="cov c5"></div><b>Hurry Up</b><span>Tame Impala</span></div>
+            <div class="rcard"><div class="cov c2"></div><b>In Rainbows</b><span>Radiohead</span></div>
+            <div class="rcard"><div class="cov c1"></div><b>Blonde</b><span>Frank Ocean</span></div>
+          </div>
+          <div class="sect">Your albums</div>
+          <div class="agrid">
+            <div class="acell"><div class="cov c4"></div><b>Random Access</b><span>Daft Punk</span></div>
+            <div class="acell"><div class="cov c3"></div><b>Currents</b><span>Tame Impala</span></div>
+          </div>
+        </div>
+        <div class="mini"><div class="mc c1"></div><div class="mt"><b>Midnight City</b><span>M83</span></div>
+          <svg class="mnext" viewBox="0 0 24 24" fill="currentColor"><path d="M17 6v12M16 12L6 6v12z"/></svg>
+          <div class="mp"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></div>
+          <div class="mline"></div></div>
+        <div class="tabs">
+          <div class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Home</div>
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>Search</div>
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Library</div>
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V6l10-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg>Playlists</div>
+        </div>
+      </div></div>
+      <div class="cap"><b>Home</b><span>Recently played rail + your album grid</span></div>
+    </div>
+
+    <!-- ALBUM DETAIL -->
+    <div class="col">
+      <div class="phone"><div class="notch"></div><div class="screen">
+        <div class="stat"><span>9:41</span><span>▮▮▮ 100%</span></div>
+        <div class="abar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+          <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></div>
+        <div class="body">
+          <div class="adhead"><div class="cov c3 big"></div><h2>Currents</h2><p>Tame Impala</p><div class="yr">2015 · 13 songs · 51 min</div></div>
+          <div class="adbtns">
+            <div class="btn pri"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Play</div>
+            <div class="btn sec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3l4 4-4 4M3 7h18M7 21l-4-4 4-4M21 17H3"/></svg>Shuffle</div>
+          </div>
+          <div class="rows">
+            <div class="row play"><span class="num">1</span><div class="txt"><b>Let It Happen</b><span>Tame Impala</span></div><span class="eqmark"></span><span class="dur">7:47</span></div>
+            <div class="row"><span class="num">2</span><div class="txt"><b>Nangs</b></div><span class="dur">1:47</span></div>
+            <div class="row"><span class="num">3</span><div class="txt"><b>The Moment</b></div><span class="dur">4:19</span></div>
+            <div class="row"><span class="num">4</span><div class="txt"><b>Yes I'm Changing</b></div><span class="dur">4:38</span></div>
+          </div>
+        </div>
+      </div></div>
+      <div class="cap"><b>Album</b><span>Big cover, play + shuffle, track list</span></div>
+    </div>
+
+    <!-- SEARCH -->
+    <div class="col">
+      <div class="phone"><div class="notch"></div><div class="screen">
+        <div class="stat"><span>9:41</span><span>▮▮▮ 100%</span></div>
+        <div class="abar"><div class="brand" style="font-size:18px;">Search</div></div>
+        <div class="sbar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>Songs, albums, artists…</div>
+        <div class="body">
+          <div class="sect small">Browse your library</div>
+          <div class="chips">
+            <div class="chip g">Recently added</div><div class="chip">Artists</div><div class="chip">Albums</div>
+            <div class="chip">Genres</div><div class="chip">Folders</div><div class="chip">Most played</div>
+          </div>
+          <div class="sect small">Recent searches</div>
+          <div class="rows">
+            <div class="row"><div class="rc c2"></div><div class="txt"><b>Radiohead</b><span>Artist</span></div>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--dim)"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+            <div class="row"><div class="rc c5"></div><div class="txt"><b>Currents</b><span>Album · Tame Impala</span></div>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--dim)"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+          </div>
+        </div>
+        <div class="tabs">
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Home</div>
+          <div class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>Search</div>
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Library</div>
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V6l10-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg>Playlists</div>
+        </div>
+      </div></div>
+      <div class="cap"><b>Search</b><span>Search field, browse chips, recents</span></div>
+    </div>
+
+    <!-- PLAYLISTS -->
+    <div class="col">
+      <div class="phone"><div class="notch"></div><div class="screen">
+        <div class="stat"><span>9:41</span><span>▮▮▮ 100%</span></div>
+        <div class="abar"><div class="brand" style="font-size:18px;">Playlists</div>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></div>
+        <div class="body">
+          <div class="rows" style="padding-top:6px;">
+            <div class="row"><div class="rc c1"></div><div class="txt"><b>Late Night Drive</b><span>42 songs</span></div>
+              <svg class="dur" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></div>
+            <div class="row"><div class="rc c6"></div><div class="txt"><b>Focus / Deep Work</b><span>88 songs</span></div>
+              <svg class="dur" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></div>
+            <div class="row"><div class="rc c4"></div><div class="txt"><b>Throwbacks</b><span>120 songs</span></div>
+              <svg class="dur" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></div>
+            <div class="row"><div class="rc c2"></div><div class="txt"><b>Rainy Sunday</b><span>34 songs</span></div>
+              <svg class="dur" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></div>
+            <div class="row"><div class="rc c3"></div><div class="txt"><b>Liked Songs</b><span>256 songs</span></div>
+              <svg class="dur" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></div>
+          </div>
+        </div>
+        <div class="mini"><div class="mc c1"></div><div class="mt"><b>Midnight City</b><span>M83</span></div>
+          <div class="mp"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></div>
+          <div class="mline"></div></div>
+        <div class="tabs">
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Home</div>
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>Search</div>
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Library</div>
+          <div class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V6l10-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg>Playlists</div>
+        </div>
+      </div></div>
+      <div class="cap"><b>Playlists</b><span>Your playlists + Liked Songs</span></div>
+    </div>
+
+    <!-- NOW PLAYING -->
+    <div class="col">
+      <div class="phone"><div class="notch"></div><div class="screen">
+        <div class="stat"><span>9:41</span><span>▮▮▮ 100%</span></div>
+        <div class="npbar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg><span>Turntable</span><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></div>
+        <div class="body">
+          <div class="deck"><div class="disc"></div><div class="arm"><div class="pivot"></div><div class="rod"></div></div></div>
+          <div class="npmeta"><p class="t">Midnight City</p><p class="a">M83 · Hurry Up, We're Dreaming</p></div>
+          <div class="prog"><div class="track"><div class="fill"></div><div class="knob"></div></div>
+            <div class="ttime"><span>1:52</span><span>-2:14</span></div></div>
+          <div class="npctrl">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3l4 4-4 4M3 7h18M7 21l-4-4 4-4M21 17H3"/></svg>
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 6v12M8 12l10-6v12z"/></svg>
+            <div class="npplay"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div>
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17 6v12M16 12L6 6v12z"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 2l4 4-4 4M7 22l-4-4 4-4M21 6H8a4 4 0 00-4 4M3 18h13a4 4 0 004-4"/></svg>
+          </div>
+        </div>
+        <div class="fade"></div>
+      </div></div>
+      <div class="cap"><b>Now Playing</b><span>The spinning record — your hero screen</span></div>
+    </div>
+
+    <!-- MINI PLAYER close-up -->
+    <div class="col">
+      <div class="phone"><div class="notch"></div><div class="screen">
+        <div class="stat"><span>9:41</span><span>▮▮▮ 100%</span></div>
+        <div class="abar"><div class="brand">Blu<b>ex</b></div>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg></div>
+        <div class="body">
+          <div class="sect small">Artists</div>
+          <div class="rows">
+            <div class="row"><div class="rc c2" style="border-radius:50%"></div><div class="txt"><b>Radiohead</b><span>7 albums</span></div></div>
+            <div class="row"><div class="rc c5" style="border-radius:50%"></div><div class="txt"><b>Tame Impala</b><span>4 albums</span></div></div>
+            <div class="row"><div class="rc c1" style="border-radius:50%"></div><div class="txt"><b>M83</b><span>6 albums</span></div></div>
+            <div class="row"><div class="rc c4" style="border-radius:50%"></div><div class="txt"><b>Daft Punk</b><span>5 albums</span></div></div>
+            <div class="row"><div class="rc c6" style="border-radius:50%"></div><div class="txt"><b>Bonobo</b><span>8 albums</span></div></div>
+          </div>
+        </div>
+        <div class="mini" style="box-shadow:0 -8px 20px -12px rgba(0,0,0,.7)">
+          <div class="mc c1"></div><div class="mt"><b>Midnight City</b><span>M83 · playing</span></div>
+          <svg class="mnext" viewBox="0 0 24 24" fill="currentColor"><path d="M17 6v12M16 12L6 6v12z"/></svg>
+          <div class="mp"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></div>
+          <div class="mline"></div></div>
+        <div class="tabs">
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Home</div>
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>Search</div>
+          <div class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Library</div>
+          <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V6l10-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg>Playlists</div>
+        </div>
+      </div></div>
+      <div class="cap"><b>Library + mini-player</b><span>Docked bar sits above the tabs everywhere</span></div>
+    </div>
+
+  </div>
+
+  <footer class="foot">
+    <p>Six screens, one language. Tap the record on <b>Now Playing</b> and it spins; the mini-player rides above the tab bar on every screen. Everything is placeholder album art (real covers come from your files).</p>
+    <p class="scrollnote">Next: if this looks right, I'll fold this visual direction into the build plan for Codex — Kotlin + Jetpack Compose + Media3 — with these screens as the spec. Want any tweaks first (brighter gold, lighter option, different layout on Home)?</p>
+  </footer>
+</div>

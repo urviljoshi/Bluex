@@ -1,0 +1,343 @@
+<title>Bluex — Now Playing, five ways</title>
+<style>
+  :root{
+    --paper:#f7f5f1; --ink:#1a1b20; --muted:#6c6e78; --line:#e4e0d8;
+    --card:#ffffff; --accent:#2f6bff; --accent-soft:#eaf0ff;
+    --shell-font: "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+    --serif: Georgia, "Times New Roman", serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{ --paper:#131418; --ink:#f0efec; --muted:#9a9ca6; --line:#2a2c33;
+      --card:#1b1d23; --accent:#5b8bff; --accent-soft:#1c2740; }
+  }
+  :root[data-theme="light"]{ --paper:#f7f5f1; --ink:#1a1b20; --muted:#6c6e78; --line:#e4e0d8; --card:#fff; --accent:#2f6bff; --accent-soft:#eaf0ff; }
+  :root[data-theme="dark"]{ --paper:#131418; --ink:#f0efec; --muted:#9a9ca6; --line:#2a2c33; --card:#1b1d23; --accent:#5b8bff; --accent-soft:#1c2740; }
+
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:var(--paper); color:var(--ink); font-family:var(--shell-font);
+    -webkit-font-smoothing:antialiased; line-height:1.5; }
+  .wrap{ max-width:1200px; margin:0 auto; padding:clamp(28px,5vw,64px) clamp(18px,4vw,40px) 80px; }
+
+  header.top{ margin-bottom:clamp(28px,4vw,48px); }
+  .eyebrow{ font-size:12px; letter-spacing:.22em; text-transform:uppercase; color:var(--accent);
+    font-weight:700; margin:0 0 14px; }
+  h1{ font-size:clamp(30px,5vw,52px); line-height:1.04; margin:0 0 18px; letter-spacing:-.02em;
+    text-wrap:balance; font-weight:800; }
+  h1 .thin{ font-weight:300; color:var(--muted); }
+  .lede{ max-width:60ch; font-size:clamp(15px,1.6vw,18px); color:var(--muted); margin:0; }
+  .lede b{ color:var(--ink); font-weight:600; }
+
+  .grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(288px,1fr)); gap:clamp(20px,3vw,34px);
+    margin-top:clamp(30px,4vw,50px); }
+  .card{ background:var(--card); border:1px solid var(--line); border-radius:22px; padding:22px 22px 24px;
+    display:flex; flex-direction:column; align-items:center; }
+  .idx{ align-self:flex-start; font-family:var(--mono); font-size:12px; color:var(--muted);
+    letter-spacing:.1em; margin:0 0 14px; }
+  .idx b{ color:var(--accent); }
+
+  /* ---------- shared phone frame ---------- */
+  .phone{ width:262px; height:534px; border-radius:40px; padding:9px; position:relative;
+    background:linear-gradient(150deg,#3a3a3e,#111114); box-shadow:0 22px 40px -20px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.06); }
+  .screen{ width:100%; height:100%; border-radius:32px; overflow:hidden; position:relative; display:flex; flex-direction:column; }
+  .notch{ position:absolute; top:11px; left:50%; transform:translateX(-50%); width:74px; height:20px;
+    background:#0a0a0c; border-radius:12px; z-index:40; }
+  .stat{ display:flex; justify-content:space-between; align-items:center; font-size:10px; font-weight:600;
+    padding:12px 20px 0; z-index:20; }
+  .np{ display:flex; flex-direction:column; flex:1; min-height:0; }
+  .npbar{ display:flex; align-items:center; justify-content:space-between; padding:14px 20px 6px; font-size:10px;
+    letter-spacing:.18em; text-transform:uppercase; }
+  .stage{ flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:6px 22px; min-height:0; }
+  .meta{ text-align:center; padding:0 22px; }
+  .title{ font-size:19px; font-weight:700; margin:0 0 3px; letter-spacing:-.01em; }
+  .artist{ font-size:12.5px; margin:0; opacity:.72; }
+  .prog{ display:flex; flex-direction:column; gap:6px; padding:16px 24px 4px; }
+  .track{ height:4px; border-radius:4px; position:relative; }
+  .track .fill{ position:absolute; inset:0 45% 0 0; border-radius:4px; }
+  .track .knob{ position:absolute; top:50%; left:55%; width:11px; height:11px; border-radius:50%; transform:translate(-50%,-50%); }
+  .ttime{ display:flex; justify-content:space-between; font-size:9.5px; font-variant-numeric:tabular-nums; opacity:.7; }
+  .ctrls{ display:flex; align-items:center; justify-content:space-between; padding:14px 30px 26px; }
+  .ic{ width:22px; height:22px; opacity:.85; }
+  .play{ width:60px; height:60px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex:0 0 auto; }
+  .play svg{ width:24px; height:24px; }
+  .swatches{ display:flex; gap:6px; margin:16px 0 10px; }
+  .sw{ width:20px; height:20px; border-radius:6px; box-shadow:inset 0 0 0 1px rgba(0,0,0,.12); }
+  .dname{ font-size:17px; font-weight:750; margin:6px 0 4px; letter-spacing:-.01em; }
+  .dsub{ font-size:13px; color:var(--muted); margin:0 0 12px; text-align:center; max-width:30ch; }
+  .tags{ display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }
+  .tag{ font-size:10.5px; letter-spacing:.03em; text-transform:uppercase; color:var(--muted);
+    border:1px solid var(--line); border-radius:100px; padding:3px 9px; }
+
+  .eq{ display:flex; gap:2px; align-items:flex-end; height:11px; }
+  .eq i{ width:2px; background:currentColor; animation:eq 1s ease-in-out infinite; }
+  .eq i:nth-child(2){ animation-delay:.2s } .eq i:nth-child(3){ animation-delay:.4s } .eq i:nth-child(4){ animation-delay:.1s }
+  @keyframes eq{ 0%,100%{height:3px} 50%{height:11px} }
+
+  /* =========================================================
+     1 — iPOD REIMAGINED  (silver, minimal, click-wheel)
+  ==========================================================*/
+  .d-ipod .screen{ background:#f4f4f6; color:#1d1d1f; font-family:"Helvetica Neue",Arial,sans-serif; }
+  .d-ipod .npbar{ color:#8a8a8f; }
+  .d-ipod .art{ width:186px; height:186px; border-radius:14px; background:
+    linear-gradient(135deg,#d8dbe2,#b9c0cc 55%,#9aa3b2); box-shadow:0 10px 24px -12px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.6); position:relative; overflow:hidden; }
+  .d-ipod .art:after{ content:""; position:absolute; inset:0; background:
+    radial-gradient(circle at 30% 25%, rgba(255,255,255,.55), transparent 45%); }
+  .d-ipod .wheel{ width:150px; height:150px; border-radius:50%; margin:2px auto 20px; position:relative;
+    background:radial-gradient(circle at 50% 35%,#fbfbfd,#e3e4e8); box-shadow:0 6px 16px -8px rgba(0,0,0,.35), inset 0 1px 2px rgba(255,255,255,.9); }
+  .d-ipod .wheel:before{ content:""; position:absolute; inset:0; margin:auto; width:52px; height:52px; border-radius:50%;
+    background:radial-gradient(circle at 50% 35%,#ffffff,#eceef2); box-shadow:inset 0 1px 2px rgba(0,0,0,.12); }
+  .d-ipod .wheel span{ position:absolute; font-size:10px; font-weight:700; letter-spacing:.12em; color:#86868b; }
+  .d-ipod .wheel .w-t{ top:12px; left:50%; transform:translateX(-50%); }
+  .d-ipod .wheel .w-b{ bottom:12px; left:50%; transform:translateX(-50%); font-size:14px; }
+  .d-ipod .wheel .w-l{ left:14px; top:50%; transform:translateY(-50%); font-size:14px; }
+  .d-ipod .wheel .w-r{ right:14px; top:50%; transform:translateY(-50%); font-size:14px; }
+  .d-ipod .prog{ padding-top:10px; } .d-ipod .track{ background:#d7d9df; }
+  .d-ipod .track .fill{ background:#1d1d1f; } .d-ipod .track .knob{ background:#fff; box-shadow:0 0 0 2px #1d1d1f; }
+  .d-ipod .ttime{ color:#86868b; }
+
+  /* =========================================================
+     2 — CASSETTE DECK  (warm, spinning reels, mono label)
+  ==========================================================*/
+  .d-tape .screen{ background:radial-gradient(120% 90% at 50% 0%,#3a2f27,#231c17 70%); color:#f0e3d0;
+    font-family:var(--mono); }
+  .d-tape .npbar{ color:#c69b6d; }
+  .d-tape .cass{ width:210px; height:132px; border-radius:12px; background:linear-gradient(160deg,#e9d9bf,#cdb590);
+    box-shadow:0 12px 26px -12px rgba(0,0,0,.6), inset 0 0 0 2px rgba(255,255,255,.25), inset 0 0 0 6px #b89b70;
+    position:relative; padding:12px; display:flex; align-items:center; justify-content:center; }
+  .d-tape .cwin{ position:absolute; top:12px; left:16px; right:16px; height:44px; border-radius:8px;
+    background:#2b211a; box-shadow:inset 0 2px 6px rgba(0,0,0,.6); display:flex; align-items:center; justify-content:space-between; padding:0 22px; }
+  .d-tape .reel{ width:34px; height:34px; border-radius:50%; background:
+    repeating-conic-gradient(#e9d9bf 0 18deg,#b89b70 18deg 36deg); box-shadow:0 0 0 4px #1a1410, inset 0 0 0 8px #2b211a;
+    animation:spin 3.2s linear infinite; }
+  .d-tape .clabel{ position:absolute; bottom:14px; left:16px; right:16px; height:40px; border-radius:6px;
+    background:linear-gradient(#fff8ee,#f0e2c8); box-shadow:inset 0 0 0 1px #b89b70; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; color:#5a4326; }
+  .d-tape .clabel b{ font-size:11px; letter-spacing:.02em; } .d-tape .clabel small{ font-size:8.5px; opacity:.7; }
+  .d-tape .meta{ margin-top:14px; } .d-tape .title{ color:#f6ebd8; } .d-tape .artist{ color:#c69b6d; opacity:1; }
+  .d-tape .track{ background:#4a3a2c; } .d-tape .track .fill{ background:#e2703a; }
+  .d-tape .track .knob{ background:#ffcf99; box-shadow:0 0 8px #e2703a; } .d-tape .ttime{ color:#c69b6d; }
+  .d-tape .play{ background:#e2703a; color:#231c17; box-shadow:0 8px 18px -8px #e2703a; }
+
+  /* =========================================================
+     3 — VINYL / TURNTABLE  (dark, wood, gold, serif, spin)
+  ==========================================================*/
+  .d-vinyl .screen{ background:linear-gradient(#1c1611,#120d09); color:#efe6d6; font-family:var(--serif); }
+  .d-vinyl .npbar{ color:#c99a53; font-family:var(--shell-font); }
+  .d-vinyl .deck{ position:relative; width:196px; height:196px; }
+  .d-vinyl .disc{ width:196px; height:196px; border-radius:50%; background:
+    repeating-radial-gradient(circle at 50% 50%, #0c0c0d 0 2px, #17171a 2px 4px); position:relative;
+    box-shadow:0 14px 30px -12px rgba(0,0,0,.7); animation:spin 5s linear infinite; }
+  .d-vinyl .disc:before{ content:""; position:absolute; inset:0; margin:auto; width:78px; height:78px; border-radius:50%;
+    background:radial-gradient(circle at 40% 35%,#e6b25f,#b9772e); box-shadow:inset 0 0 0 4px #120d09; }
+  .d-vinyl .disc:after{ content:""; position:absolute; inset:0; margin:auto; width:8px; height:8px; border-radius:50%; background:#120d09; z-index:2; }
+  .d-vinyl .arm{ position:absolute; top:-6px; right:2px; width:74px; height:74px; z-index:5; transform:rotate(18deg); transform-origin:top right; }
+  .d-vinyl .arm .pivot{ position:absolute; top:0; right:0; width:18px; height:18px; border-radius:50%; background:linear-gradient(#d9c6a3,#9c8354); box-shadow:0 2px 5px rgba(0,0,0,.5); }
+  .d-vinyl .arm .rod{ position:absolute; top:8px; right:8px; width:3px; height:64px; background:linear-gradient(#cbbb95,#8a744a); transform-origin:top; transform:rotate(35deg); border-radius:3px; }
+  .d-vinyl .meta{ margin-top:16px; } .d-vinyl .title{ font-size:21px; color:#f5ecda; }
+  .d-vinyl .artist{ color:#c99a53; font-family:var(--shell-font); opacity:1; letter-spacing:.04em; }
+  .d-vinyl .track{ background:#3a2f20; } .d-vinyl .track .fill{ background:linear-gradient(90deg,#c99a53,#e6b25f); }
+  .d-vinyl .track .knob{ background:#f0d79a; } .d-vinyl .ttime{ color:#c99a53; font-family:var(--shell-font); }
+  .d-vinyl .play{ background:linear-gradient(#e6b25f,#c1852f); color:#170f07; box-shadow:0 8px 18px -8px #c1852f; }
+  .d-vinyl .ic{ color:#efe6d6; }
+
+  /* =========================================================
+     4 — HI-FI / VU METER  (brushed graphite, LED meters)
+  ==========================================================*/
+  .d-hifi .screen{ background:
+    repeating-linear-gradient(90deg,#26282c 0 2px,#2c2e33 2px 4px); color:#d7dadf; font-family:var(--mono); }
+  .d-hifi .npbar{ color:#7d828c; }
+  .d-hifi .panel{ width:214px; border-radius:10px; background:#16171a; padding:14px;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.05), inset 0 2px 8px rgba(0,0,0,.7); }
+  .d-hifi .vus{ display:flex; flex-direction:column; gap:9px; }
+  .d-hifi .vu{ display:flex; align-items:center; gap:8px; }
+  .d-hifi .vu span{ font-size:9px; width:14px; color:#7d828c; }
+  .d-hifi .bars{ display:flex; gap:2px; flex:1; }
+  .d-hifi .bars i{ height:9px; flex:1; border-radius:1px; background:#2a2c31; }
+  .d-hifi .bars i.on{ background:#43d17a; box-shadow:0 0 5px #43d17a88; }
+  .d-hifi .bars i.mid{ background:#ffb100; box-shadow:0 0 5px #ffb10088; }
+  .d-hifi .bars i.hot{ background:#ff4d4d; box-shadow:0 0 6px #ff4d4d99; }
+  .d-hifi .lcd{ margin-top:12px; text-align:center; color:#43d17a; text-shadow:0 0 8px #43d17a66;
+    font-size:20px; letter-spacing:.06em; font-variant-numeric:tabular-nums; }
+  .d-hifi .meta{ margin-top:14px; } .d-hifi .title{ color:#eef0f3; font-size:17px; }
+  .d-hifi .artist{ color:#7d828c; opacity:1; }
+  .d-hifi .track{ background:#2a2c31; } .d-hifi .track .fill{ background:#43d17a; box-shadow:0 0 8px #43d17a66; }
+  .d-hifi .track .knob{ background:#eaffef; box-shadow:0 0 8px #43d17a; } .d-hifi .ttime{ color:#7d828c; }
+  .d-hifi .play{ background:#22242a; color:#43d17a; box-shadow:inset 0 0 0 1px #43d17a55, 0 0 14px -4px #43d17a88; }
+  .d-hifi .ic{ color:#a7abb3; }
+
+  /* =========================================================
+     5 — SOFT / NEUMORPHIC  (clay, monochrome, calm)
+  ==========================================================*/
+  .d-soft .screen{ background:#e7eaf0; color:#3c4150; font-family:"Helvetica Neue",Arial,sans-serif; }
+  .d-soft .npbar{ color:#9aa0b0; }
+  .d-soft .art{ width:184px; height:184px; border-radius:32px; background:linear-gradient(145deg,#eef1f7,#d5dae4);
+    box-shadow:10px 10px 24px #c4c9d4, -10px -10px 24px #ffffff; position:relative; }
+  .d-soft .art:after{ content:"\266A"; position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-size:52px; color:#b5bcca; }
+  .d-soft .meta{ margin-top:20px; } .d-soft .title{ color:#3c4150; } .d-soft .artist{ color:#8b91a2; opacity:1; }
+  .d-soft .track{ background:#d5dae4; box-shadow:inset 2px 2px 4px #c4c9d4, inset -2px -2px 4px #fff; }
+  .d-soft .track .fill{ background:#5b6cff; } .d-soft .track .knob{ background:#fff; box-shadow:0 2px 5px rgba(91,108,255,.5); }
+  .d-soft .ttime{ color:#9aa0b0; }
+  .d-soft .play{ background:linear-gradient(145deg,#eef1f7,#d5dae4); color:#5b6cff;
+    box-shadow:6px 6px 14px #c4c9d4,-6px -6px 14px #ffffff; }
+  .d-soft .ic{ color:#8b91a2; }
+  .d-soft .cbtn{ width:40px; height:40px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    background:linear-gradient(145deg,#eef1f7,#d5dae4); box-shadow:4px 4px 9px #c4c9d4,-4px -4px 9px #fff; }
+
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+  @media (prefers-reduced-motion:reduce){
+    .reel,.disc,.eq i{ animation:none !important; }
+  }
+  footer.foot{ margin-top:56px; padding-top:26px; border-top:1px solid var(--line); color:var(--muted); font-size:14px; max-width:70ch; }
+  footer.foot b{ color:var(--ink); }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <p class="eyebrow">Bluex · Design pitch</p>
+    <h1>Now Playing, <span class="thin">five ways.</span></h1>
+    <p class="lede">Five takes on the signature screen — each a <b>classic music player reimagined for a modern Android app</b>. Same features underneath (background play, playlists, your own files), completely different soul. Live mockups: reels spin, meters move. <b>Pick one to build the full app around</b> — or mix two.</p>
+  </header>
+
+  <div class="grid">
+
+    <!-- 1 iPOD -->
+    <div class="card d-ipod">
+      <p class="idx">DIRECTION <b>01</b></p>
+      <div class="phone"><div class="notch"></div><div class="screen">
+        <div class="stat"><span>9:41</span><span>▮▮▮ 100%</span></div>
+        <div class="np">
+          <div class="npbar"><span>‹</span><span>Now Playing</span><span>≡</span></div>
+          <div class="stage"><div class="art"></div></div>
+          <div class="meta"><p class="title">Midnight City</p><p class="artist">M83</p></div>
+          <div class="prog"><div class="track"><div class="fill"></div><div class="knob"></div></div>
+            <div class="ttime"><span>1:52</span><span>-2:14</span></div></div>
+          <div class="wheel"><span class="w-t">MENU</span><span class="w-l">⏮</span><span class="w-r">⏭</span><span class="w-b">▮▮</span></div>
+        </div>
+      </div></div>
+      <div class="swatches"><div class="sw" style="background:#f4f4f6"></div><div class="sw" style="background:#c7c9cc"></div><div class="sw" style="background:#1d1d1f"></div><div class="sw" style="background:#2b7cff"></div></div>
+      <p class="dname">The Classic</p>
+      <p class="dsub">iPod click-wheel nostalgia, stripped to clean silver-and-white minimalism. Tactile, iconic, calm.</p>
+      <div class="tags"><span class="tag">Minimal</span><span class="tag">Silver</span><span class="tag">Nostalgic</span></div>
+    </div>
+
+    <!-- 2 CASSETTE -->
+    <div class="card d-tape">
+      <p class="idx">DIRECTION <b>02</b></p>
+      <div class="phone"><div class="notch"></div><div class="screen">
+        <div class="stat"><span>9:41</span><span>▮▮▮ 100%</span></div>
+        <div class="np">
+          <div class="npbar"><span>‹</span><span>Side A</span><span>≡</span></div>
+          <div class="stage"><div class="cass">
+            <div class="cwin"><div class="reel"></div><div class="reel"></div></div>
+            <div class="clabel"><b>MIDNIGHT CITY</b><small>M83 · TDX-90</small></div>
+          </div></div>
+          <div class="meta"><p class="title">Midnight City</p><p class="artist">M83</p></div>
+          <div class="prog"><div class="track"><div class="fill"></div><div class="knob"></div></div>
+            <div class="ttime"><span>1:52</span><span>-2:14</span></div></div>
+          <div class="ctrls">
+            <span class="eq ic"><i></i><i></i><i></i><i></i></span>
+            <svg class="ic" viewBox="0 0 24 24" fill="currentColor"><path d="M7 6v12M8 12l10-6v12z"/></svg>
+            <div class="play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div>
+            <svg class="ic" viewBox="0 0 24 24" fill="currentColor"><path d="M17 6v12M16 12L6 6v12z"/></svg>
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3l4 4-4 4M3 7h18M7 21l-4-4 4-4M21 17H3"/></svg>
+          </div>
+        </div>
+      </div></div>
+      <div class="swatches"><div class="sw" style="background:#231c17"></div><div class="sw" style="background:#e9d9bf"></div><div class="sw" style="background:#e2703a"></div><div class="sw" style="background:#c69b6d"></div></div>
+      <p class="dname">The Mixtape</p>
+      <p class="dsub">A cassette with reels that actually spin as the song plays. Warm, playful, full of character.</p>
+      <div class="tags"><span class="tag">Skeuomorphic</span><span class="tag">Warm</span><span class="tag">Animated</span></div>
+    </div>
+
+    <!-- 3 VINYL -->
+    <div class="card d-vinyl">
+      <p class="idx">DIRECTION <b>03</b></p>
+      <div class="phone"><div class="notch"></div><div class="screen">
+        <div class="stat"><span>9:41</span><span>▮▮▮ 100%</span></div>
+        <div class="np">
+          <div class="npbar"><span>‹</span><span>Turntable</span><span>≡</span></div>
+          <div class="stage"><div class="deck">
+            <div class="disc"></div>
+            <div class="arm"><div class="pivot"></div><div class="rod"></div></div>
+          </div></div>
+          <div class="meta"><p class="title">Midnight City</p><p class="artist">M83</p></div>
+          <div class="prog"><div class="track"><div class="fill"></div><div class="knob"></div></div>
+            <div class="ttime"><span>1:52</span><span>-2:14</span></div></div>
+          <div class="ctrls">
+            <span class="eq ic"><i></i><i></i><i></i><i></i></span>
+            <svg class="ic" viewBox="0 0 24 24" fill="currentColor"><path d="M7 6v12M8 12l10-6v12z"/></svg>
+            <div class="play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div>
+            <svg class="ic" viewBox="0 0 24 24" fill="currentColor"><path d="M17 6v12M16 12L6 6v12z"/></svg>
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3l4 4-4 4M3 7h18M7 21l-4-4 4-4M21 17H3"/></svg>
+          </div>
+        </div>
+      </div></div>
+      <div class="swatches"><div class="sw" style="background:#120d09"></div><div class="sw" style="background:#8a5a34"></div><div class="sw" style="background:#e6b25f"></div><div class="sw" style="background:#efe6d6"></div></div>
+      <p class="dname">The Audiophile</p>
+      <p class="dsub">Spinning record, tonearm, gold on deep walnut. Serif type. Premium, hi-fi, grown-up.</p>
+      <div class="tags"><span class="tag">Premium</span><span class="tag">Dark + Gold</span><span class="tag">Serif</span></div>
+    </div>
+
+    <!-- 4 HI-FI VU -->
+    <div class="card d-hifi">
+      <p class="idx">DIRECTION <b>04</b></p>
+      <div class="phone"><div class="notch"></div><div class="screen">
+        <div class="stat"><span>9:41</span><span>▮▮▮ 100%</span></div>
+        <div class="np">
+          <div class="npbar"><span>‹</span><span>Amp Mode</span><span>≡</span></div>
+          <div class="stage"><div class="panel">
+            <div class="vus">
+              <div class="vu"><span>L</span><div class="bars"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="mid"></i><i class="mid"></i><i class="hot"></i><i></i><i></i><i></i></div></div>
+              <div class="vu"><span>R</span><div class="bars"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="mid"></i><i class="mid"></i><i class="hot"></i><i></i><i></i></div></div>
+            </div>
+            <div class="lcd">01:52 / 04:06</div>
+          </div></div>
+          <div class="meta"><p class="title">Midnight City</p><p class="artist">M83 · FLAC · 24-bit</p></div>
+          <div class="prog"><div class="track"><div class="fill"></div><div class="knob"></div></div>
+            <div class="ttime"><span>1:52</span><span>-2:14</span></div></div>
+          <div class="ctrls">
+            <span class="eq ic"><i></i><i></i><i></i><i></i></span>
+            <svg class="ic" viewBox="0 0 24 24" fill="currentColor"><path d="M7 6v12M8 12l10-6v12z"/></svg>
+            <div class="play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div>
+            <svg class="ic" viewBox="0 0 24 24" fill="currentColor"><path d="M17 6v12M16 12L6 6v12z"/></svg>
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3l4 4-4 4M3 7h18M7 21l-4-4 4-4M21 17H3"/></svg>
+          </div>
+        </div>
+      </div></div>
+      <div class="swatches"><div class="sw" style="background:#26282c"></div><div class="sw" style="background:#43d17a"></div><div class="sw" style="background:#ffb100"></div><div class="sw" style="background:#ff4d4d"></div></div>
+      <p class="dname">The Hi-Fi</p>
+      <p class="dsub">Brushed-metal amplifier with live VU meters and an LED readout. For people who care about the sound.</p>
+      <div class="tags"><span class="tag">Techy</span><span class="tag">LED / VU</span><span class="tag">Brushed metal</span></div>
+    </div>
+
+    <!-- 5 SOFT -->
+    <div class="card d-soft">
+      <p class="idx">DIRECTION <b>05</b></p>
+      <div class="phone"><div class="notch"></div><div class="screen">
+        <div class="stat"><span>9:41</span><span>▮▮▮ 100%</span></div>
+        <div class="np">
+          <div class="npbar"><span>‹</span><span>Now Playing</span><span>≡</span></div>
+          <div class="stage"><div class="art"></div></div>
+          <div class="meta"><p class="title">Midnight City</p><p class="artist">M83</p></div>
+          <div class="prog"><div class="track"><div class="fill"></div><div class="knob"></div></div>
+            <div class="ttime"><span>1:52</span><span>-2:14</span></div></div>
+          <div class="ctrls">
+            <div class="cbtn"><svg class="ic" viewBox="0 0 24 24" fill="currentColor"><path d="M7 6v12M8 12l10-6v12z"/></svg></div>
+            <div class="play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div>
+            <div class="cbtn"><svg class="ic" viewBox="0 0 24 24" fill="currentColor"><path d="M17 6v12M16 12L6 6v12z"/></svg></div>
+          </div>
+        </div>
+      </div></div>
+      <div class="swatches"><div class="sw" style="background:#e7eaf0"></div><div class="sw" style="background:#c4c9d4"></div><div class="sw" style="background:#5b6cff"></div><div class="sw" style="background:#3c4150"></div></div>
+      <p class="dname">The Modernist</p>
+      <p class="dsub">Soft, clay-like neumorphism. Quiet monochrome with one blue accent. The most "2026", least busy option.</p>
+      <div class="tags"><span class="tag">Neumorphic</span><span class="tag">Calm</span><span class="tag">Trend-forward</span></div>
+    </div>
+
+  </div>
+
+  <footer class="foot">
+    <p>These are the <b>Now Playing</b> screen only — the app's signature. Once you pick a direction, I'll design the full set in that language: <b>Library</b> (songs / albums / artists), <b>album detail</b>, <b>search</b>, <b>playlists</b>, and the <b>mini-player</b>. Reply with a number (or two to blend, e.g. "03 look, but calmer like 05").</p>
+  </footer>
+</div>
