@@ -36,6 +36,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.bluex.data.model.Album
 import com.bluex.data.model.Track
+import com.bluex.data.model.matchesAlbum
 import com.bluex.ui.LibraryEmptyState
 import com.bluex.ui.components.CoverArt
 import com.bluex.ui.theme.BackgroundTop
@@ -48,14 +49,15 @@ fun HomeScreen(
     albums: List<Album>,
     recentlyPlayed: List<Track>,
     isScanning: Boolean,
+    scanProgressCount: Int?,
     lastScanCount: Int?,
     error: String?,
     onRescan: () -> Unit,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
     onAlbum: (Album) -> Unit,
-    onPlayTrack: (Track) -> Unit,
 ) {
+    val recentAlbums = recentAlbums(recentlyPlayed, albums)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -66,6 +68,7 @@ fun HomeScreen(
         if (albums.isEmpty()) {
             LibraryEmptyState(
                 isScanning = isScanning,
+                scanProgressCount = scanProgressCount,
                 lastScanCount = lastScanCount,
                 error = error,
                 onRescan = onRescan,
@@ -73,14 +76,14 @@ fun HomeScreen(
             )
             return@Column
         }
-        if (recentlyPlayed.isNotEmpty()) {
+        if (recentAlbums.isNotEmpty()) {
             SectionLabel("Recently played", small = true)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                recentlyPlayed.take(8).forEach { track ->
-                    TrackRailCard(track = track, onClick = { onPlayTrack(track) })
+                recentAlbums.forEach { album ->
+                    AlbumRailCard(album = album, onClick = { onAlbum(album) })
                 }
             }
         }
@@ -146,32 +149,15 @@ fun SectionLabel(text: String, small: Boolean = false) {
     )
 }
 
-@Composable
-private fun TrackRailCard(track: Track, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .size(width = 106.dp, height = 150.dp)
-            .clickable(onClick = onClick),
-    ) {
-        CoverArt(color = track.color, artworkUri = track.artworkUri, modifier = Modifier.size(106.dp), radius = 10.dp)
-        Text(
-            text = track.title,
-            modifier = Modifier.padding(top = 8.dp),
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Text(text = track.artist, color = Dim, maxLines = 1, style = MaterialTheme.typography.bodySmall)
-    }
+internal fun recentAlbums(recentlyPlayed: List<Track>, albums: List<Album>): List<Album> {
+    return recentlyPlayed
+        .mapNotNull { track -> albums.firstOrNull { album -> track.matchesAlbum(album) } }
+        .distinctBy { it.id }
+        .take(8)
 }
-
 @Composable
 private fun AlbumRailCard(album: Album, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .size(width = 106.dp, height = 150.dp)
-            .clickable(onClick = onClick),
-    ) {
+    Column(modifier = Modifier.size(width = 106.dp, height = 150.dp).clickable(onClick = onClick)) {
         CoverArt(color = album.color, artworkUri = album.artworkUri, modifier = Modifier.size(106.dp), radius = 10.dp)
         Text(
             text = album.title,

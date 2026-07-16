@@ -19,7 +19,7 @@ interface HistoryDao {
             FROM play_history
             GROUP BY trackId
         ) recent ON tracks.id = recent.trackId
-        ORDER BY recent.lastPlayed DESC
+        ORDER BY recent.lastPlayed DESC, tracks.id ASC
         LIMIT :limit
         """,
     )
@@ -33,7 +33,7 @@ interface HistoryDao {
             FROM play_history
             GROUP BY trackId
         ) plays ON tracks.id = plays.trackId
-        ORDER BY plays.playCount DESC, plays.lastPlayed DESC
+        ORDER BY plays.playCount DESC, plays.lastPlayed DESC, tracks.id ASC
         LIMIT :limit
         """,
     )

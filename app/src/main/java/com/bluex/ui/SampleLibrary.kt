@@ -26,11 +26,11 @@ object SampleLibrary {
     )
 
     val artists = listOf(
-        Artist("radiohead", "Radiohead", 7, CoverColor.Blue),
-        Artist("tame-impala", "Tame Impala", 4, CoverColor.Gold),
-        Artist("m83", "M83", 6, CoverColor.Ember),
-        Artist("daft-punk", "Daft Punk", 5, CoverColor.Violet),
-        Artist("bonobo", "Bonobo", 8, CoverColor.Pine),
+        Artist("radiohead", "Radiohead", 7, 42, CoverColor.Blue),
+        Artist("tame-impala", "Tame Impala", 4, 28, CoverColor.Gold),
+        Artist("m83", "M83", 6, 36, CoverColor.Ember),
+        Artist("daft-punk", "Daft Punk", 5, 31, CoverColor.Violet),
+        Artist("bonobo", "Bonobo", 8, 48, CoverColor.Pine),
     )
 
     val playlists = listOf(

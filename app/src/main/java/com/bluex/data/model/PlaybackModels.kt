@@ -16,3 +16,7 @@ data class PlaybackState(
     val shuffle: Boolean = false,
     val repeat: RepeatMode = RepeatMode.OFF,
 )
+
+fun playbackProgressFraction(positionMs: Long, durationMs: Long): Float {
+    return if (durationMs <= 0L) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+}

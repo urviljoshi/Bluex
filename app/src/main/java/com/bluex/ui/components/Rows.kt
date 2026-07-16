@@ -7,17 +7,22 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Person
@@ -76,12 +81,17 @@ fun TrackRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (number != null) {
-            Text(
-                text = number.toString(),
-                modifier = Modifier.width(24.dp),
-                color = Dim,
-                style = MaterialTheme.typography.bodySmall,
-            )
+            Box(modifier = Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+                if (playing) {
+                    PlayingBars()
+                } else {
+                    Text(
+                        text = number.toString(),
+                        color = Dim,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
         }
         if (color != null) {
             CoverArt(color = color, artworkUri = artworkUri, modifier = Modifier.size(40.dp), radius = 8.dp)
@@ -122,6 +132,24 @@ fun TrackRow(
 }
 
 @Composable
+private fun PlayingBars() {
+    Row(
+        modifier = Modifier.height(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        listOf(8.dp, 14.dp, 11.dp).forEach { barHeight ->
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(barHeight)
+                    .background(Gold, RoundedCornerShape(2.dp)),
+            )
+        }
+    }
+}
+
+@Composable
 fun TrackActionsDialog(
     track: Track,
     playlists: List<Playlist>,
@@ -133,52 +161,78 @@ fun TrackActionsDialog(
     onToggleLike: (Track) -> Unit,
     onGoToAlbum: ((Track) -> Unit)? = null,
     onGoToArtist: ((Track) -> Unit)? = null,
+    onRemoveFromCollection: ((Track) -> Unit)? = null,
+    removeFromCollectionLabel: String = "Remove",
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(track.title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { onPlayNext(track); onDismiss() }) {
-                    Icon(Icons.Rounded.SkipNext, contentDescription = null, tint = Gold)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Play next")
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 420.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item {
+                    TextButton(onClick = { onPlayNext(track); onDismiss() }) {
+                        Icon(Icons.Rounded.SkipNext, contentDescription = null, tint = Gold)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Play next")
+                    }
                 }
-                TextButton(onClick = { onAddToQueue(track); onDismiss() }) {
-                    Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = Gold)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Add to queue")
+                item {
+                    TextButton(onClick = { onAddToQueue(track); onDismiss() }) {
+                        Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = Gold)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Add to queue")
+                    }
                 }
-                TextButton(onClick = { onToggleLike(track); onDismiss() }) {
-                    Icon(
-                        if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = null,
-                        tint = Gold,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (liked) "Unlike" else "Like")
+                item {
+                    TextButton(onClick = { onToggleLike(track); onDismiss() }) {
+                        Icon(
+                            if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = null,
+                            tint = Gold,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(if (liked) "Unlike" else "Like")
+                    }
                 }
                 if (onGoToAlbum != null) {
-                    TextButton(onClick = { onGoToAlbum(track); onDismiss() }) {
-                        Icon(Icons.Rounded.Album, contentDescription = null, tint = Gold)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Go to album")
+                    item {
+                        TextButton(onClick = { onGoToAlbum(track); onDismiss() }) {
+                            Icon(Icons.Rounded.Album, contentDescription = null, tint = Gold)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Go to album")
+                        }
                     }
                 }
                 if (onGoToArtist != null) {
-                    TextButton(onClick = { onGoToArtist(track); onDismiss() }) {
-                        Icon(Icons.Rounded.Person, contentDescription = null, tint = Gold)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Go to artist")
+                    item {
+                        TextButton(onClick = { onGoToArtist(track); onDismiss() }) {
+                            Icon(Icons.Rounded.Person, contentDescription = null, tint = Gold)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Go to artist")
+                        }
+                    }
+                }
+                if (onRemoveFromCollection != null) {
+                    item {
+                        TextButton(onClick = { onRemoveFromCollection(track); onDismiss() }) {
+                            Icon(Icons.Rounded.Delete, contentDescription = null, tint = Gold)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(removeFromCollectionLabel)
+                        }
                     }
                 }
                 if (playlists.isNotEmpty()) {
-                    Text(
-                        text = "Add to playlist",
-                        color = Dim,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                    playlists.forEach { playlist ->
+                    item {
+                        Text(
+                            text = "Add to playlist",
+                            color = Dim,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                    items(playlists, key = { it.id }) { playlist ->
                         TextButton(onClick = { onAddToPlaylist(playlist, track); onDismiss() }) {
                             Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null, tint = Gold)
                             Spacer(modifier = Modifier.width(8.dp))
@@ -225,11 +279,13 @@ fun NavRow(
             )
             Text(text = subtitle, color = Dim, style = MaterialTheme.typography.bodySmall)
         }
-        Icon(
-            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-            contentDescription = null,
-            tint = Dim,
-        )
+        if (onClick != null) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = Dim,
+            )
+        }
     }
 }
 

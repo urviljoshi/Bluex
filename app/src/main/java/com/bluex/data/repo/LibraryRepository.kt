@@ -3,10 +3,10 @@ package com.bluex.data.repo
 import com.bluex.data.model.Album
 import com.bluex.data.model.Artist
 import com.bluex.data.model.Folder
+import com.bluex.data.model.Genre
 import com.bluex.data.model.SearchResult
 import com.bluex.data.model.Track
 import com.bluex.data.db.HistoryDao
-import com.bluex.data.db.PlayHistoryEntity
 import com.bluex.data.db.SearchHistoryDao
 import com.bluex.data.db.SearchHistoryEntity
 import com.bluex.data.db.toDomain
@@ -29,6 +29,7 @@ class LibraryRepository @Inject constructor(
     val albums: Flow<List<Album>> = localSource.albums()
     val artists: Flow<List<Artist>> = localSource.artists()
     val folders: Flow<List<Folder>> = localSource.folders()
+    val genres: Flow<List<Genre>> = localSource.genres()
     val recentlyPlayed: Flow<List<Track>> = historyDao.observeRecentlyPlayed()
         .map { rows -> rows.map { it.toDomain() } }
     val mostPlayed: Flow<List<Track>> = historyDao.observeMostPlayed()
@@ -37,29 +38,29 @@ class LibraryRepository @Inject constructor(
         .map { rows -> rows.map { it.query } }
     val audioChanges: Flow<Unit> = scanner.audioChanges()
 
-    suspend fun rescan(): ScanResult = scanner.scan()
+    suspend fun rescan(onProgress: (Int) -> Unit = {}): ScanResult = scanner.scan(onProgress)
 
     suspend fun search(query: String, persist: Boolean = false): SearchResult {
         val trimmed = query.trim()
-        if (persist && trimmed.isNotBlank()) {
-            searchHistoryDao.upsert(SearchHistoryEntity(trimmed, System.currentTimeMillis()))
+        if (persist) {
+            rememberSearch(trimmed)
         }
         return localSource.search(trimmed)
     }
 
     suspend fun rememberSearch(query: String) {
-        val trimmed = query.trim()
-        if (trimmed.isNotBlank()) {
-            searchHistoryDao.upsert(SearchHistoryEntity(trimmed, System.currentTimeMillis()))
+        val normalized = normalizedSearchHistoryQuery(query)
+        if (normalized != null) {
+            searchHistoryDao.delete(normalized)
+            searchHistoryDao.upsert(SearchHistoryEntity(normalized, System.currentTimeMillis()))
         }
     }
 
     suspend fun removeRecentSearch(query: String) {
-        searchHistoryDao.delete(query)
+        normalizedSearchHistoryQuery(query)?.let { searchHistoryDao.delete(it) }
     }
+}
 
-    suspend fun recordPlayed(track: Track) {
-        val trackId = track.id.toLongOrNull() ?: return
-        historyDao.insert(PlayHistoryEntity(trackId = trackId, playedAt = System.currentTimeMillis()))
-    }
+internal fun normalizedSearchHistoryQuery(query: String): String? {
+    return query.trim().takeIf { it.isNotBlank() }
 }

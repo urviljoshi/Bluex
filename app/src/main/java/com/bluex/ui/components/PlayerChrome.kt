@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bluex.data.model.PlaybackState
+import com.bluex.data.model.playbackProgressFraction
 import com.bluex.ui.Screen
 import com.bluex.ui.theme.Dim
 import com.bluex.ui.theme.Gold
@@ -54,6 +55,7 @@ fun MiniPlayer(
     onNext: () -> Unit,
 ) {
     val current = playback.current ?: return
+    val transportEnabled = playbackTransportEnabled(playback)
     Row(
         modifier = Modifier
             .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -79,21 +81,21 @@ fun MiniPlayer(
         Icon(
             imageVector = Icons.Rounded.SkipNext,
             contentDescription = "Next",
-            tint = Dim,
-            modifier = Modifier.clickable(onClick = onNext),
+            tint = if (transportEnabled) Dim else Dim.copy(alpha = 0.5f),
+            modifier = Modifier.clickable(enabled = transportEnabled, onClick = onNext),
         )
         Box(
             modifier = Modifier
                 .size(32.dp)
                 .clip(CircleShape)
-                .clickable(onClick = onPlayPause)
-                .background(Gold),
+                .clickable(enabled = transportEnabled, onClick = onPlayPause)
+                .background(if (transportEnabled) Gold else Dim.copy(alpha = 0.35f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 contentDescription = if (playback.isPlaying) "Pause" else "Play",
-                tint = Ink,
+                tint = if (transportEnabled) Ink else Dim,
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -107,15 +109,11 @@ fun MiniPlayer(
         drawLine(
             color = Gold,
             start = Offset.Zero,
-            end = Offset(size.width * playback.progressFraction(), 0f),
+            end = Offset(size.width * playbackProgressFraction(playback.positionMs, playback.durationMs), 0f),
             strokeWidth = 3.dp.toPx(),
             cap = StrokeCap.Round,
         )
     }
-}
-
-private fun PlaybackState.progressFraction(): Float {
-    return if (durationMs <= 0L) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
 }
 
 @Composable

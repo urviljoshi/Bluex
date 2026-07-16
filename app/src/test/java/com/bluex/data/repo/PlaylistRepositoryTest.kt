@@ -20,6 +20,102 @@ import org.junit.Test
 
 class PlaylistRepositoryTest {
     @Test
+    fun createTrimsPlaylistName() = runBlocking {
+        val playlistDao = FakePlaylistDao()
+        val repository = PlaylistRepository(playlistDao, FakeLikedDao())
+
+        repository.create("  Road Trip  ")
+
+        assertEquals(listOf("Road Trip"), playlistDao.upsertedPlaylists.map { it.name })
+    }
+
+    @Test
+    fun createBlankPlaylistNameDoesNothing() = runBlocking {
+        val playlistDao = FakePlaylistDao()
+        val repository = PlaylistRepository(playlistDao, FakeLikedDao())
+
+        repository.create("   ")
+
+        assertTrue(playlistDao.upsertedPlaylists.isEmpty())
+    }
+
+    @Test
+    fun renameTrimsPlaylistName() = runBlocking {
+        val playlistDao = FakePlaylistDao(playlistNames = mutableMapOf(1L to "Road"))
+        val repository = PlaylistRepository(playlistDao, FakeLikedDao())
+
+        repository.rename(id = "1", name = "  Night Drive  ")
+
+        assertEquals(listOf(1L to "Night Drive"), playlistDao.renamedPlaylists)
+    }
+
+    @Test
+    fun renameUnchangedPlaylistNameDoesNotTouchPlaylist() = runBlocking {
+        val playlistDao = FakePlaylistDao(playlistNames = mutableMapOf(1L to "Road"))
+        val repository = PlaylistRepository(playlistDao, FakeLikedDao())
+
+        repository.rename(id = "1", name = "  Road  ")
+
+        assertTrue(playlistDao.renamedPlaylists.isEmpty())
+    }
+
+    @Test
+    fun renameMissingPlaylistDoesNothing() = runBlocking {
+        val playlistDao = FakePlaylistDao(playlistNames = mutableMapOf(1L to "Road"))
+        val repository = PlaylistRepository(playlistDao, FakeLikedDao())
+
+        repository.rename(id = "2", name = "Night Drive")
+
+        assertTrue(playlistDao.renamedPlaylists.isEmpty())
+    }
+
+    @Test
+    fun normalizedPlaylistNameTrimsAndDropsBlankValues() {
+        assertEquals("Road", normalizedPlaylistName(" Road "))
+        assertNull(normalizedPlaylistName("   "))
+    }
+
+    @Test
+    fun renameBlankPlaylistNameDoesNothing() = runBlocking {
+        val playlistDao = FakePlaylistDao(playlistNames = mutableMapOf(1L to "Road"))
+        val repository = PlaylistRepository(playlistDao, FakeLikedDao())
+
+        repository.rename(id = "1", name = "   ")
+
+        assertTrue(playlistDao.renamedPlaylists.isEmpty())
+    }
+
+    @Test
+    fun unlikeDeletesLikedTrack() = runBlocking {
+        val likedDao = FakeLikedDao(initialLiked = mutableSetOf(10L))
+        val repository = PlaylistRepository(FakePlaylistDao(), likedDao)
+
+        repository.unlike(track(id = "10"))
+
+        assertEquals(emptySet<Long>(), likedDao.likedIds())
+    }
+
+    @Test
+    fun unlikeAlreadyUnlikedTrackDoesNotRelikeIt() = runBlocking {
+        val likedDao = FakeLikedDao()
+        val repository = PlaylistRepository(FakePlaylistDao(), likedDao)
+
+        repository.unlike(track(id = "10"))
+
+        assertEquals(emptySet<Long>(), likedDao.likedIds())
+    }
+
+    @Test
+    fun unlikeInvalidTrackIdDoesNothing() = runBlocking {
+        val likedDao = FakeLikedDao(initialLiked = mutableSetOf(10L))
+        val repository = PlaylistRepository(FakePlaylistDao(), likedDao)
+
+        repository.unlike(track(id = "local-track"))
+
+        assertEquals(setOf(10L), likedDao.likedIds())
+    }
+
+    @Test
     fun addTrackToPlaylistAppendsAtNextPositionAndTouchesPlaylist() = runBlocking {
         val playlistDao = FakePlaylistDao(
             refs = mutableListOf(
@@ -36,6 +132,27 @@ class PlaylistRepositoryTest {
                 PlaylistTrackCrossRef(playlistId = 1, trackId = 20, position = 1),
             ),
             playlistDao.refs,
+        )
+        assertEquals(listOf(1L), playlistDao.touchedPlaylistIds)
+    }
+
+    @Test
+    fun addTrackToPlaylistCompactsOverflowPositionBeforeAppend() = runBlocking {
+        val playlistDao = FakePlaylistDao(
+            refs = mutableListOf(
+                PlaylistTrackCrossRef(playlistId = 1, trackId = 10, position = Int.MAX_VALUE),
+            ),
+        )
+        val repository = PlaylistRepository(playlistDao, FakeLikedDao())
+
+        repository.addTrackToPlaylist(playlist(), track(id = "20"))
+
+        assertEquals(
+            listOf(
+                PlaylistTrackCrossRef(playlistId = 1, trackId = 10, position = 0),
+                PlaylistTrackCrossRef(playlistId = 1, trackId = 20, position = 1),
+            ),
+            playlistDao.orderedRefs(1),
         )
         assertEquals(listOf(1L), playlistDao.touchedPlaylistIds)
     }
@@ -64,6 +181,28 @@ class PlaylistRepositoryTest {
     }
 
     @Test
+    fun removeMissingTrackDoesNotCompactOrTouchPlaylist() = runBlocking {
+        val playlistDao = FakePlaylistDao(
+            refs = mutableListOf(
+                PlaylistTrackCrossRef(playlistId = 1, trackId = 10, position = 0),
+                PlaylistTrackCrossRef(playlistId = 1, trackId = 30, position = 2),
+            ),
+        )
+        val repository = PlaylistRepository(playlistDao, FakeLikedDao())
+
+        repository.removeTrackFromPlaylist(playlist(), track(id = "20"))
+
+        assertEquals(
+            listOf(
+                PlaylistTrackCrossRef(playlistId = 1, trackId = 10, position = 0),
+                PlaylistTrackCrossRef(playlistId = 1, trackId = 30, position = 2),
+            ),
+            playlistDao.orderedRefs(1),
+        )
+        assertTrue(playlistDao.touchedPlaylistIds.isEmpty())
+    }
+
+    @Test
     fun moveTrackSwapsNeighborPositionsAndTouchesPlaylist() = runBlocking {
         val playlistDao = FakePlaylistDao(
             refs = mutableListOf(
@@ -81,6 +220,30 @@ class PlaylistRepositoryTest {
                 PlaylistTrackCrossRef(playlistId = 1, trackId = 10, position = 0),
                 PlaylistTrackCrossRef(playlistId = 1, trackId = 30, position = 1),
                 PlaylistTrackCrossRef(playlistId = 1, trackId = 20, position = 2),
+            ),
+            playlistDao.orderedRefs(1),
+        )
+        assertEquals(listOf(1L), playlistDao.touchedPlaylistIds)
+    }
+
+    @Test
+    fun moveTrackCompactsDuplicatePositionsBeforeMoving() = runBlocking {
+        val playlistDao = FakePlaylistDao(
+            refs = mutableListOf(
+                PlaylistTrackCrossRef(playlistId = 1, trackId = 10, position = 0),
+                PlaylistTrackCrossRef(playlistId = 1, trackId = 20, position = 0),
+                PlaylistTrackCrossRef(playlistId = 1, trackId = 30, position = 1),
+            ),
+        )
+        val repository = PlaylistRepository(playlistDao, FakeLikedDao())
+
+        repository.moveTrack(playlist(), track(id = "10"), delta = 1)
+
+        assertEquals(
+            listOf(
+                PlaylistTrackCrossRef(playlistId = 1, trackId = 20, position = 0),
+                PlaylistTrackCrossRef(playlistId = 1, trackId = 10, position = 1),
+                PlaylistTrackCrossRef(playlistId = 1, trackId = 30, position = 2),
             ),
             playlistDao.orderedRefs(1),
         )
@@ -135,6 +298,67 @@ class PlaylistRepositoryTest {
         assertEquals(1, movePlaylistTargetIndex(size = 2, index = 0, delta = 10))
     }
 
+    @Test
+    fun movePlaylistTargetIndexClampsExtremeDeltaWithoutOverflow() {
+        assertEquals(2, movePlaylistTargetIndex(size = 3, index = 1, delta = Int.MAX_VALUE))
+        assertEquals(0, movePlaylistTargetIndex(size = 3, index = 1, delta = Int.MIN_VALUE))
+    }
+
+    @Test
+    fun nextPlaylistPositionStartsEmptyPlaylistAtZero() {
+        assertEquals(0, nextPlaylistPosition(-1))
+    }
+
+    @Test
+    fun nextPlaylistPositionClampsAtIntMax() {
+        assertEquals(Int.MAX_VALUE, nextPlaylistPosition(Int.MAX_VALUE))
+    }
+
+    @Test
+    fun playlistRefsInDisplayOrderUsesTrackIdTieBreakerForDuplicatePositions() {
+        val refs = listOf(
+            PlaylistTrackCrossRef(playlistId = 1, trackId = 30, position = 0),
+            PlaylistTrackCrossRef(playlistId = 1, trackId = 10, position = 0),
+            PlaylistTrackCrossRef(playlistId = 1, trackId = 20, position = 1),
+        )
+
+        assertEquals(
+            listOf(10L, 30L, 20L),
+            playlistRefsInDisplayOrder(refs).map { it.trackId },
+        )
+    }
+
+    @Test
+    fun playlistRefsNeedCompactionDetectsGapsAndDuplicatePositions() {
+        assertEquals(
+            false,
+            playlistRefsNeedCompaction(
+                listOf(
+                    PlaylistTrackCrossRef(playlistId = 1, trackId = 10, position = 0),
+                    PlaylistTrackCrossRef(playlistId = 1, trackId = 20, position = 1),
+                ),
+            ),
+        )
+        assertEquals(
+            true,
+            playlistRefsNeedCompaction(
+                listOf(
+                    PlaylistTrackCrossRef(playlistId = 1, trackId = 10, position = 0),
+                    PlaylistTrackCrossRef(playlistId = 1, trackId = 20, position = 0),
+                ),
+            ),
+        )
+        assertEquals(
+            true,
+            playlistRefsNeedCompaction(
+                listOf(
+                    PlaylistTrackCrossRef(playlistId = 1, trackId = 10, position = 0),
+                    PlaylistTrackCrossRef(playlistId = 1, trackId = 20, position = 2),
+                ),
+            ),
+        )
+    }
+
     private fun playlist() = Playlist(
         id = "1",
         name = "Road",
@@ -154,14 +378,20 @@ class PlaylistRepositoryTest {
 
 private class FakePlaylistDao(
     val refs: MutableList<PlaylistTrackCrossRef> = mutableListOf(),
+    private val playlistNames: MutableMap<Long, String> = mutableMapOf(),
 ) : PlaylistDao {
     val touchedPlaylistIds = mutableListOf<Long>()
+    val upsertedPlaylists = mutableListOf<PlaylistEntity>()
+    val renamedPlaylists = mutableListOf<Pair<Long, String>>()
 
     override fun observePlaylists(): Flow<List<PlaylistProjection>> = flowOf(emptyList())
 
     override fun observePlaylistTracks(playlistId: Long): Flow<List<TrackEntity>> = flowOf(emptyList())
 
-    override suspend fun upsert(playlist: PlaylistEntity): Long = playlist.id
+    override suspend fun upsert(playlist: PlaylistEntity): Long {
+        upsertedPlaylists += playlist
+        return playlist.id
+    }
 
     override suspend fun upsertCrossRef(crossRef: PlaylistTrackCrossRef) {
         refs.removeAll { it.playlistId == crossRef.playlistId && it.trackId == crossRef.trackId }
@@ -173,7 +403,7 @@ private class FakePlaylistDao(
     }
 
     override suspend fun orderedRefs(playlistId: Long): List<PlaylistTrackCrossRef> {
-        return refs.filter { it.playlistId == playlistId }.sortedBy { it.position }
+        return playlistRefsInDisplayOrder(refs.filter { it.playlistId == playlistId })
     }
 
     override suspend fun updatePosition(playlistId: Long, trackId: Long, position: Int) {
@@ -183,8 +413,10 @@ private class FakePlaylistDao(
         }
     }
 
-    override suspend fun removeTrack(playlistId: Long, trackId: Long) {
+    override suspend fun removeTrack(playlistId: Long, trackId: Long): Int {
+        val before = refs.size
         refs.removeAll { it.playlistId == playlistId && it.trackId == trackId }
+        return before - refs.size
     }
 
     override suspend fun containsTrack(playlistId: Long, trackId: Long): Boolean {
@@ -193,15 +425,22 @@ private class FakePlaylistDao(
 
     override suspend fun delete(id: Long) = Unit
 
-    override suspend fun rename(id: Long, name: String, updatedAt: Long) = Unit
+    override suspend fun rename(id: Long, name: String, updatedAt: Long) {
+        playlistNames[id] = name
+        renamedPlaylists += id to name
+    }
+
+    override suspend fun playlistName(id: Long): String? = playlistNames[id]
 
     override suspend fun touch(id: Long, updatedAt: Long) {
         touchedPlaylistIds += id
     }
 }
 
-private class FakeLikedDao : LikedDao {
-    private val liked = mutableSetOf<Long>()
+private class FakeLikedDao(
+    initialLiked: MutableSet<Long> = mutableSetOf(),
+) : LikedDao {
+    private val liked = initialLiked
 
     override fun observeLiked(): Flow<List<LikedEntity>> = flowOf(emptyList())
 
@@ -220,4 +459,6 @@ private class FakeLikedDao : LikedDao {
     }
 
     override suspend fun isLiked(trackId: Long): Boolean = trackId in liked
+
+    fun likedIds(): Set<Long> = liked.toSet()
 }

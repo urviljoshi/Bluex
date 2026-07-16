@@ -27,4 +27,12 @@ class AlbumScreenTest {
             albumDetailSubtitle(year = "1997", songCount = 12, duration = ""),
         )
     }
+
+    @Test
+    fun albumDetailSubtitleFormatsSingularSong() {
+        assertEquals(
+            "1997 - 1 song - 4 min",
+            albumDetailSubtitle(year = "1997", songCount = 1, duration = "4 min"),
+        )
+    }
 }

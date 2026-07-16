@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
@@ -36,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.bluex.data.model.Album
 import com.bluex.data.model.Playlist
 import com.bluex.data.model.Track
+import com.bluex.data.model.albumTracks
 import com.bluex.ui.components.CoverArt
 import com.bluex.ui.components.TrackActionsDialog
 import com.bluex.ui.components.TrackRow
@@ -63,7 +63,9 @@ fun AlbumScreen(
     onBack: () -> Unit,
 ) {
     var actionTrack by remember { mutableStateOf<Track?>(null) }
-    val albumTracks = if (album == null) emptyList() else tracks.filter { it.matchesAlbum(album) }
+    val albumTracks = remember(album, tracks) {
+        album?.let { tracks.albumTracks(it) } ?: emptyList()
+    }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -75,13 +77,9 @@ fun AlbumScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 46.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Dim)
-                }
-                IconButton(onClick = {}) {
-                    Icon(Icons.Rounded.MoreHoriz, contentDescription = "More", tint = Dim)
                 }
             }
         }
@@ -172,16 +170,10 @@ fun AlbumScreen(
         )
     }
 }
-
-private fun Track.matchesAlbum(album: Album): Boolean {
-    val effectiveAlbumArtist = albumArtist?.takeIf { it.isNotBlank() } ?: artist
-    return this.album == album.title && effectiveAlbumArtist == album.artist
-}
-
 internal fun albumDetailSubtitle(year: String, songCount: Int, duration: String): String {
     return listOfNotNull(
         year.takeIf { it.isNotBlank() },
-        "$songCount songs",
+        countLabel(songCount, "song"),
         duration.takeIf { it.isNotBlank() },
     ).joinToString(" - ")
 }

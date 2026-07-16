@@ -5,11 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.bluex.data.model.Album
 import com.bluex.data.model.Artist
 import com.bluex.data.model.Folder
+import com.bluex.data.model.Genre
 import com.bluex.data.model.PlaybackState
 import com.bluex.data.model.Playlist
 import com.bluex.data.model.SearchResult
 import com.bluex.data.model.SongSort
 import com.bluex.data.model.Track
+import com.bluex.data.model.albumTracks
 import com.bluex.data.repo.LibraryRepository
 import com.bluex.data.repo.PlaybackRepository
 import com.bluex.data.repo.PlaylistRepository
@@ -32,12 +34,14 @@ import kotlinx.coroutines.launch
 data class BluexUiState(
     val hasAudioPermission: Boolean = false,
     val isScanning: Boolean = false,
+    val scanProgressCount: Int? = null,
     val lastScanCount: Int? = null,
     val error: String? = null,
     val tracks: List<Track> = emptyList(),
     val albums: List<Album> = emptyList(),
     val artists: List<Artist> = emptyList(),
     val folders: List<Folder> = emptyList(),
+    val genres: List<Genre> = emptyList(),
     val recentlyPlayed: List<Track> = emptyList(),
     val mostPlayed: List<Track> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
@@ -48,10 +52,12 @@ data class BluexUiState(
     val searchResult: SearchResult = SearchResult(),
     val recentSearches: List<String> = emptyList(),
     val isSearching: Boolean = false,
+    val searchError: String? = null,
     val selectedPlaylist: Playlist? = null,
     val showingLikedSongs: Boolean = false,
     val playlistDetailTracks: List<Track> = emptyList(),
     val songSort: SongSort = SongSort.TITLE,
+    val reduceMotion: Boolean = false,
 ) {
     val isEmptyLibrary: Boolean = tracks.isEmpty() && albums.isEmpty() && artists.isEmpty()
 }
@@ -66,6 +72,7 @@ class BluexViewModel @Inject constructor(
     private val localState = MutableStateFlow(BluexUiState())
     private val playlistDetailTarget = MutableStateFlow<PlaylistDetailTarget?>(null)
     private var searchJob: Job? = null
+    private var scanJob: Job? = null
 
     private data class PlaylistDetailTarget(
         val playlist: Playlist?,
@@ -78,8 +85,14 @@ class BluexViewModel @Inject constructor(
         val albums: List<Album>,
         val artists: List<Artist>,
         val folders: List<Folder>,
+        val genres: List<Genre>,
         val recentlyPlayed: List<Track>,
         val mostPlayed: List<Track>,
+    )
+
+    private data class FolderGenreSnapshot(
+        val folders: List<Folder>,
+        val genres: List<Genre>,
     )
 
     private data class HistorySnapshot(
@@ -103,6 +116,7 @@ class BluexViewModel @Inject constructor(
         val playback: PlaybackState,
         val detail: DetailSnapshot,
         val songSort: SongSort,
+        val reduceMotion: Boolean,
     )
 
     private val historySnapshot = combine(
@@ -112,14 +126,29 @@ class BluexViewModel @Inject constructor(
         HistorySnapshot(recentlyPlayed, mostPlayed)
     }
 
+    private val folderGenreSnapshot = combine(
+        libraryRepository.folders,
+        libraryRepository.genres,
+    ) { folders, genres ->
+        FolderGenreSnapshot(folders, genres)
+    }
+
     private val librarySnapshot = combine(
         libraryRepository.tracks,
         libraryRepository.albums,
         libraryRepository.artists,
-        libraryRepository.folders,
+        folderGenreSnapshot,
         historySnapshot,
-    ) { tracks, albums, artists, folders, history ->
-        LibrarySnapshot(tracks, albums, artists, folders, history.recentlyPlayed, history.mostPlayed)
+    ) { tracks, albums, artists, folderGenres, history ->
+        LibrarySnapshot(
+            tracks = tracks,
+            albums = albums,
+            artists = artists,
+            folders = folderGenres.folders,
+            genres = folderGenres.genres,
+            recentlyPlayed = history.recentlyPlayed,
+            mostPlayed = history.mostPlayed,
+        )
     }
 
     private val collectionSnapshot = combine(
@@ -153,8 +182,9 @@ class BluexViewModel @Inject constructor(
         playbackRepository.playbackState,
         detailSnapshot,
         userPreferencesRepository.songSort,
-    ) { playback, detail, songSort ->
-        PlaybackUiSnapshot(playback, detail, songSort)
+        userPreferencesRepository.reduceMotion,
+    ) { playback, detail, songSort, reduceMotion ->
+        PlaybackUiSnapshot(playback, detail, songSort, reduceMotion)
     }
 
     val uiState: StateFlow<BluexUiState> = combine(
@@ -168,6 +198,7 @@ class BluexViewModel @Inject constructor(
             albums = library.albums,
             artists = library.artists,
             folders = library.folders,
+            genres = library.genres,
             recentlyPlayed = library.recentlyPlayed,
             mostPlayed = library.mostPlayed,
             playlists = collections.playlists,
@@ -179,19 +210,24 @@ class BluexViewModel @Inject constructor(
             showingLikedSongs = playbackUi.detail.target?.likedSongs == true,
             playlistDetailTracks = playbackUi.detail.tracks,
             songSort = playbackUi.songSort,
+            reduceMotion = playbackUi.reduceMotion,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BluexUiState())
 
     fun setAudioPermission(granted: Boolean) {
         val wasGranted = localState.value.hasAudioPermission
-        localState.value = localState.value.copy(hasAudioPermission = granted)
-        if (granted && !wasGranted) {
-            rescan()
+        localState.value = audioPermissionState(localState.value, granted)
+        if (granted) {
+            if (!wasGranted) {
+                rescan()
+                restoreSavedQueue()
+            }
             observeMediaChanges()
-            restoreSavedQueue()
         } else if (!granted) {
             mediaObserverJob?.cancel()
             mediaObserverJob = null
+            scanJob?.cancel()
+            scanJob = null
         }
     }
 
@@ -202,7 +238,7 @@ class BluexViewModel @Inject constructor(
     }
 
     private fun observeMediaChanges() {
-        if (mediaObserverJob != null) return
+        if (!shouldStartMediaObserver(mediaObserverJob?.isActive == true)) return
         mediaObserverJob = viewModelScope.launch {
             libraryRepository.audioChanges.collect {
                 delay(1_000)
@@ -212,27 +248,37 @@ class BluexViewModel @Inject constructor(
     }
 
     fun rescan() {
-        if (!localState.value.hasAudioPermission || localState.value.isScanning) return
-        viewModelScope.launch {
-            localState.value = localState.value.copy(isScanning = true, error = null)
-            runCatching { libraryRepository.rescan() }
+        if (!shouldStartScan(localState.value.hasAudioPermission, localState.value.isScanning, scanJob?.isActive == true)) {
+            return
+        }
+        localState.value = localState.value.copy(isScanning = true, scanProgressCount = 0, error = null)
+        scanJob = viewModelScope.launch {
+            runCatching {
+                libraryRepository.rescan { count ->
+                    localState.value = localState.value.copy(scanProgressCount = count)
+                }
+            }
                 .onSuccess { result ->
                     localState.value = if (result.completed) {
                         localState.value.copy(
                             isScanning = false,
+                            scanProgressCount = null,
                             lastScanCount = result.count,
                             error = null,
                         )
                     } else {
                         localState.value.copy(
                             isScanning = false,
+                            scanProgressCount = null,
                             error = "Could not read the device music library.",
                         )
                     }
                 }
                 .onFailure { throwable ->
+                    if (throwable is CancellationException) throw throwable
                     localState.value = localState.value.copy(
                         isScanning = false,
+                        scanProgressCount = null,
                         error = throwable.message ?: "Could not scan your music library.",
                     )
                 }
@@ -241,15 +287,14 @@ class BluexViewModel @Inject constructor(
 
     fun playAlbum(album: Album?, shuffled: Boolean = false) {
         album ?: return
-        val tracks = uiState.value.tracks.filter { it.matchesAlbum(album) }
+        val tracks = uiState.value.tracks.albumTracks(album)
         val queue = if (shuffled) tracks.shuffled() else tracks
         playTracks(queue, 0)
     }
 
     fun playTrack(track: Track) {
-        val queue = uiState.value.tracks.ifEmpty { listOf(track) }
-        val index = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
-        playTracks(queue, index)
+        val target = singleTrackPlaybackTarget(uiState.value.tracks, track)
+        playTracks(target.queue, target.index)
     }
 
     fun playTrackList(tracks: List<Track>, startIndex: Int = 0) {
@@ -281,15 +326,19 @@ class BluexViewModel @Inject constructor(
         userPreferencesRepository.setSongSort(sort)
     }
 
+    fun setReduceMotion(enabled: Boolean) {
+        userPreferencesRepository.setReduceMotion(enabled)
+    }
+
     fun onSearchQueryChanged(query: String) {
         localState.value = localState.value.copy(searchQuery = query)
         searchJob?.cancel()
         if (query.isBlank()) {
-            localState.value = localState.value.copy(searchResult = SearchResult(), isSearching = false)
+            localState.value = clearedSearchState(localState.value, query)
             return
         }
         searchJob = viewModelScope.launch {
-            localState.value = localState.value.copy(isSearching = true)
+            localState.value = localState.value.copy(isSearching = true, searchError = null)
             delay(250)
             runCatching { libraryRepository.search(query, persist = false) }
                 .onSuccess { result ->
@@ -297,7 +346,7 @@ class BluexViewModel @Inject constructor(
                     localState.value = localState.value.copy(
                         searchResult = result,
                         isSearching = false,
-                        error = null,
+                        searchError = null,
                     )
                 }
                 .onFailure { throwable ->
@@ -306,7 +355,7 @@ class BluexViewModel @Inject constructor(
                     localState.value = localState.value.copy(
                         searchResult = SearchResult(),
                         isSearching = false,
-                        error = throwable.message ?: "Search failed.",
+                        searchError = throwable.message ?: "Search failed.",
                     )
                 }
         }
@@ -314,10 +363,13 @@ class BluexViewModel @Inject constructor(
 
     fun submitSearch(query: String = localState.value.searchQuery) {
         val trimmed = query.trim()
-        if (trimmed.isBlank()) return
         searchJob?.cancel()
+        if (trimmed.isBlank()) {
+            localState.value = clearedSearchState(localState.value, trimmed)
+            return
+        }
         viewModelScope.launch {
-            localState.value = localState.value.copy(searchQuery = trimmed, isSearching = true)
+            localState.value = localState.value.copy(searchQuery = trimmed, isSearching = true, searchError = null)
             runCatching {
                 libraryRepository.rememberSearch(trimmed)
                 libraryRepository.search(trimmed, persist = false)
@@ -326,7 +378,7 @@ class BluexViewModel @Inject constructor(
                 localState.value = localState.value.copy(
                     searchResult = result,
                     isSearching = false,
-                    error = null,
+                    searchError = null,
                 )
             }.onFailure { throwable ->
                 if (throwable is CancellationException) throw throwable
@@ -334,7 +386,7 @@ class BluexViewModel @Inject constructor(
                 localState.value = localState.value.copy(
                     searchResult = SearchResult(),
                     isSearching = false,
-                    error = throwable.message ?: "Search failed.",
+                    searchError = throwable.message ?: "Search failed.",
                 )
             }
         }
@@ -412,7 +464,7 @@ class BluexViewModel @Inject constructor(
         val state = uiState.value
         viewModelScope.launch {
             if (state.showingLikedSongs) {
-                playlistRepository.toggleLike(track)
+                playlistRepository.unlike(track)
             } else {
                 state.selectedPlaylist?.let { playlistRepository.removeTrackFromPlaylist(it, track) }
             }
@@ -445,9 +497,47 @@ class BluexViewModel @Inject constructor(
             playbackRepository.play(tracks, boundedIndex)
         }
     }
+}
 
-    private fun Track.matchesAlbum(album: Album): Boolean {
-        val effectiveAlbumArtist = albumArtist?.takeIf { it.isNotBlank() } ?: artist
-        return this.album == album.title && effectiveAlbumArtist == album.artist
+internal fun shouldStartScan(hasAudioPermission: Boolean, isScanning: Boolean, scanJobActive: Boolean): Boolean {
+    return hasAudioPermission && !isScanning && !scanJobActive
+}
+
+internal fun shouldStartMediaObserver(mediaObserverJobActive: Boolean): Boolean {
+    return !mediaObserverJobActive
+}
+
+internal fun audioPermissionState(state: BluexUiState, granted: Boolean): BluexUiState {
+    return if (granted) {
+        state.copy(hasAudioPermission = true)
+    } else {
+        state.copy(
+            hasAudioPermission = false,
+            isScanning = false,
+            scanProgressCount = null,
+        )
+    }
+}
+
+internal fun clearedSearchState(state: BluexUiState, query: String): BluexUiState {
+    return state.copy(
+        searchQuery = query,
+        searchResult = SearchResult(),
+        isSearching = false,
+        searchError = null,
+    )
+}
+
+data class PlaybackTarget(
+    val queue: List<Track>,
+    val index: Int,
+)
+
+internal fun singleTrackPlaybackTarget(libraryTracks: List<Track>, track: Track): PlaybackTarget {
+    val libraryIndex = libraryTracks.indexOfFirst { it.id == track.id }
+    return if (libraryIndex >= 0) {
+        PlaybackTarget(queue = libraryTracks, index = libraryIndex)
+    } else {
+        PlaybackTarget(queue = listOf(track), index = 0)
     }
 }

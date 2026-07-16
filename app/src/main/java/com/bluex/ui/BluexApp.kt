@@ -11,11 +11,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -37,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.PermissionChecker
@@ -45,10 +43,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.bluex.data.model.Track
+import com.bluex.data.model.artistTracks
+import com.bluex.data.model.genreTracks
+import com.bluex.data.model.matchesAlbum
+import com.bluex.data.model.matchesArtist
 import com.bluex.ui.components.BottomTabs
 import com.bluex.ui.components.MiniPlayer
 import com.bluex.ui.screens.CollectionDetailScreen
 import com.bluex.ui.screens.AlbumScreen
+import com.bluex.ui.screens.ArtistDetailScreen
 import com.bluex.ui.screens.HomeScreen
 import com.bluex.ui.screens.LibraryScreen
 import com.bluex.ui.screens.NowPlayingScreen
@@ -56,6 +59,7 @@ import com.bluex.ui.screens.PlaylistDetailScreen
 import com.bluex.ui.screens.PlaylistsScreen
 import com.bluex.ui.screens.SearchScreen
 import com.bluex.ui.screens.SettingsScreen
+import com.bluex.ui.screens.countLabel
 import com.bluex.ui.theme.Ink
 import com.bluex.ui.theme.Dim
 import com.bluex.ui.theme.Gold
@@ -68,12 +72,14 @@ enum class Screen {
     Library,
     ArtistDetail,
     FolderDetail,
+    GenreDetail,
     Playlists,
     PlaylistDetail,
     Album,
     NowPlaying,
 }
 
+@Preview
 @Composable
 fun BluexApp(
     openNowPlayingRequest: Boolean = false,
@@ -82,15 +88,15 @@ fun BluexApp(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val audioPermission = if (Build.VERSION.SDK_INT >= 33) {
-        Manifest.permission.READ_MEDIA_AUDIO
-    } else {
-        Manifest.permission.READ_EXTERNAL_STORAGE
-    }
+    val audioPermission = audioPermissionForSdk(Build.VERSION.SDK_INT)
+    val permissionsToRequest = listOfNotNull(
+        audioPermission,
+        notificationPermissionForSdk(Build.VERSION.SDK_INT),
+    ).toTypedArray()
     val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        viewModel.setAudioPermission(granted)
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        viewModel.setAudioPermission(grants[audioPermission] == true)
     }
 
     fun refreshAudioPermission() {
@@ -111,12 +117,14 @@ fun BluexApp(
     var selectedAlbum by remember { mutableStateOf<com.bluex.data.model.Album?>(null) }
     var selectedArtist by remember { mutableStateOf<com.bluex.data.model.Artist?>(null) }
     var selectedFolder by remember { mutableStateOf<com.bluex.data.model.Folder?>(null) }
+    var selectedGenre by remember { mutableStateOf<com.bluex.data.model.Genre?>(null) }
 
     fun sourceScreenForDetail(): Screen {
         return if (
             screen == Screen.Album ||
             screen == Screen.ArtistDetail ||
             screen == Screen.FolderDetail ||
+            screen == Screen.GenreDetail ||
             screen == Screen.PlaylistDetail
         ) {
             previousTopLevel
@@ -126,17 +134,14 @@ fun BluexApp(
     }
 
     fun goToTrackAlbum(track: Track) {
-        val albumArtist = track.albumArtist?.takeIf { it.isNotBlank() } ?: track.artist
-        val album = uiState.albums.firstOrNull {
-            it.title == track.album && it.artist == albumArtist
-        } ?: return
+        val album = uiState.albums.firstOrNull { track.matchesAlbum(it) } ?: return
         selectedAlbum = album
         previousTopLevel = sourceScreenForDetail()
         screen = Screen.Album
     }
 
     fun goToTrackArtist(track: Track) {
-        val artist = uiState.artists.firstOrNull { it.name == track.artist } ?: return
+        val artist = uiState.artists.firstOrNull { track.matchesArtist(it) } ?: return
         selectedArtist = artist
         previousTopLevel = sourceScreenForDetail()
         screen = Screen.ArtistDetail
@@ -162,6 +167,7 @@ fun BluexApp(
                 playback = uiState.playback,
                 playlists = uiState.playlists,
                 isCurrentLiked = uiState.playback.current?.id in uiState.likedTrackIds,
+                reduceMotion = uiState.reduceMotion,
                 onCollapse = { screen = previousTopLevel },
                 onPlayPause = viewModel::playPause,
                 onNext = viewModel::next,
@@ -177,7 +183,7 @@ fun BluexApp(
             )
         } else if (!uiState.hasAudioPermission) {
             PermissionGate(
-                onGrant = { permissionLauncher.launch(audioPermission) },
+                onGrant = { permissionLauncher.launch(permissionsToRequest) },
                 onOpenSettings = {
                     context.startActivity(
                         Intent(
@@ -191,7 +197,7 @@ fun BluexApp(
             Scaffold(
                 containerColor = Ink,
                 bottomBar = {
-                    Column(modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
+                    Column {
                         MiniPlayer(
                             playback = uiState.playback,
                             onOpenNowPlaying = {
@@ -207,7 +213,8 @@ fun BluexApp(
                                 screen == Screen.Settings ||
                                 screen == Screen.PlaylistDetail ||
                                 screen == Screen.ArtistDetail ||
-                                screen == Screen.FolderDetail
+                                screen == Screen.FolderDetail ||
+                                screen == Screen.GenreDetail
                             ) previousTopLevel else screen,
                             onSelect = {
                                 previousTopLevel = it
@@ -223,6 +230,7 @@ fun BluexApp(
                             albums = uiState.albums,
                             recentlyPlayed = uiState.recentlyPlayed,
                             isScanning = uiState.isScanning,
+                            scanProgressCount = uiState.scanProgressCount,
                             lastScanCount = uiState.lastScanCount,
                             error = uiState.error,
                             onRescan = viewModel::rescan,
@@ -238,17 +246,19 @@ fun BluexApp(
                                 selectedAlbum = it
                                 screen = Screen.Album
                             },
-                            onPlayTrack = viewModel::playTrack,
                         )
                         Screen.Settings -> SettingsScreen(
                             isScanning = uiState.isScanning,
+                            scanProgressCount = uiState.scanProgressCount,
                             lastScanCount = uiState.lastScanCount,
                             songCount = uiState.tracks.size,
                             albumCount = uiState.albums.size,
                             artistCount = uiState.artists.size,
                             folderCount = uiState.folders.size,
+                            reduceMotion = uiState.reduceMotion,
                             onBack = { screen = previousTopLevel },
                             onRescan = viewModel::rescan,
+                            onReduceMotion = viewModel::setReduceMotion,
                         )
                         Screen.Search -> SearchScreen(
                             query = uiState.searchQuery,
@@ -258,10 +268,13 @@ fun BluexApp(
                             albums = uiState.albums,
                             artists = uiState.artists,
                             folders = uiState.folders,
+                            genres = uiState.genres,
                             mostPlayed = uiState.mostPlayed,
                             playlists = uiState.playlists,
                             likedTrackIds = uiState.likedTrackIds,
+                            currentTrackId = uiState.playback.current?.id,
                             isSearching = uiState.isSearching,
+                            searchError = uiState.searchError,
                             onQueryChange = viewModel::onSearchQueryChanged,
                             onSubmit = viewModel::submitSearch,
                             onRemoveRecent = viewModel::removeRecentSearch,
@@ -280,7 +293,12 @@ fun BluexApp(
                                 previousTopLevel = Screen.Search
                                 screen = Screen.FolderDetail
                             },
-                            onPlayTrack = viewModel::playTrack,
+                            onGenre = {
+                                selectedGenre = it
+                                previousTopLevel = Screen.Search
+                                screen = Screen.GenreDetail
+                            },
+                            onPlayTrackList = viewModel::playTrackList,
                             onPlayNext = viewModel::playNext,
                             onAddToQueue = viewModel::addToQueue,
                             onAddToPlaylist = viewModel::addTrackToPlaylist,
@@ -295,8 +313,12 @@ fun BluexApp(
                             tracks = uiState.tracks,
                             playlists = uiState.playlists,
                             likedTrackIds = uiState.likedTrackIds,
+                            currentTrackId = uiState.playback.current?.id,
                             songSort = uiState.songSort,
                             isScanning = uiState.isScanning,
+                            scanProgressCount = uiState.scanProgressCount,
+                            lastScanCount = uiState.lastScanCount,
+                            error = uiState.error,
                             onRescan = viewModel::rescan,
                             onAlbum = {
                                 selectedAlbum = it
@@ -324,14 +346,22 @@ fun BluexApp(
                         )
                         Screen.ArtistDetail -> {
                             val artist = selectedArtist
-                            val tracks = uiState.tracks.filter { it.artist == artist?.name }
-                            CollectionDetailScreen(
-                                title = artist?.name ?: "Artist",
-                                subtitle = "${tracks.size} songs",
+                            val tracks = uiState.tracks.artistTracks(artist)
+                            val albums = uiState.albums.filter { album ->
+                                tracks.any { it.matchesAlbum(album) }
+                            }
+                            ArtistDetailScreen(
+                                artist = artist,
+                                albums = albums,
                                 tracks = tracks,
                                 playlists = uiState.playlists,
                                 likedTrackIds = uiState.likedTrackIds,
+                                currentTrackId = uiState.playback.current?.id,
                                 onBack = { screen = previousTopLevel },
+                                onAlbum = {
+                                    selectedAlbum = it
+                                    screen = Screen.Album
+                                },
                                 onPlayAll = { viewModel.playTrackList(tracks, 0) },
                                 onShuffle = { viewModel.playTrackList(tracks.shuffled(), 0) },
                                 onPlayTrack = { index -> viewModel.playTrackList(tracks, index) },
@@ -348,11 +378,34 @@ fun BluexApp(
                             val tracks = uiState.tracks.filter { it.folderPath == folder?.path }
                             CollectionDetailScreen(
                                 title = folder?.name ?: "Folder",
-                                subtitle = folder?.path ?: "${tracks.size} songs",
+                                subtitle = folder?.path ?: countLabel(tracks.size, "song"),
                                 tracks = tracks,
                                 playlists = uiState.playlists,
                                 likedTrackIds = uiState.likedTrackIds,
-                                onBack = { screen = Screen.Library },
+                                currentTrackId = uiState.playback.current?.id,
+                                onBack = { screen = previousTopLevel },
+                                onPlayAll = { viewModel.playTrackList(tracks, 0) },
+                                onShuffle = { viewModel.playTrackList(tracks.shuffled(), 0) },
+                                onPlayTrack = { index -> viewModel.playTrackList(tracks, index) },
+                                onPlayNext = viewModel::playNext,
+                                onAddToQueue = viewModel::addToQueue,
+                                onAddToPlaylist = viewModel::addTrackToPlaylist,
+                                onGoToAlbum = ::goToTrackAlbum,
+                                onGoToArtist = ::goToTrackArtist,
+                                onToggleLike = viewModel::toggleLike,
+                            )
+                        }
+                        Screen.GenreDetail -> {
+                            val genre = selectedGenre
+                            val tracks = uiState.tracks.genreTracks(genre)
+                            CollectionDetailScreen(
+                                title = genre?.name ?: "Genre",
+                                subtitle = countLabel(tracks.size, "song"),
+                                tracks = tracks,
+                                playlists = uiState.playlists,
+                                likedTrackIds = uiState.likedTrackIds,
+                                currentTrackId = uiState.playback.current?.id,
+                                onBack = { screen = previousTopLevel },
                                 onPlayAll = { viewModel.playTrackList(tracks, 0) },
                                 onShuffle = { viewModel.playTrackList(tracks.shuffled(), 0) },
                                 onPlayTrack = { index -> viewModel.playTrackList(tracks, index) },
@@ -387,6 +440,7 @@ fun BluexApp(
                             tracks = uiState.playlistDetailTracks,
                             playlists = uiState.playlists,
                             likedTrackIds = uiState.likedTrackIds,
+                            currentTrackId = uiState.playback.current?.id,
                             onBack = {
                                 viewModel.closePlaylistDetail()
                                 screen = Screen.Playlists
@@ -428,6 +482,18 @@ fun BluexApp(
     }
 }
 
+internal fun audioPermissionForSdk(sdkInt: Int): String {
+    return if (sdkInt >= 33) {
+        Manifest.permission.READ_MEDIA_AUDIO
+    } else {
+        Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+}
+
+internal fun notificationPermissionForSdk(sdkInt: Int): String? {
+    return if (sdkInt >= 33) Manifest.permission.POST_NOTIFICATIONS else null
+}
+
 @Composable
 private fun PermissionGate(onGrant: () -> Unit, onOpenSettings: () -> Unit) {
     Column(
@@ -467,6 +533,7 @@ private fun PermissionGate(onGrant: () -> Unit, onOpenSettings: () -> Unit) {
 @Composable
 fun LibraryEmptyState(
     isScanning: Boolean,
+    scanProgressCount: Int? = null,
     lastScanCount: Int?,
     error: String?,
     onRescan: () -> Unit,
@@ -480,10 +547,18 @@ fun LibraryEmptyState(
         if (isScanning) {
             CircularProgressIndicator(color = Gold, modifier = Modifier.padding(bottom = 18.dp))
             Text("Scanning your music...", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            scanProgressCount?.let { count ->
+                Text(
+                    "${countLabel(count, "song")} found",
+                    color = Dim,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            }
         } else {
             Text("No songs found yet", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
             Text(
-                text = error ?: lastScanCount?.let { "Last scan found $it songs." } ?: "Add MP3, M4A, or FLAC files to this device, then rescan.",
+                text = error ?: lastScanCount?.let { "Last scan found ${countLabel(it, "song")}." } ?: "Add MP3, M4A, or FLAC files to this device, then rescan.",
                 color = if (error == null) Dim else MaterialTheme.colorScheme.error,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 10.dp, bottom = 22.dp),

@@ -89,7 +89,7 @@ class PlayerController @Inject constructor(
         val boundedIndex = startIndex.coerceIn(0, tracks.lastIndex)
         val mediaItems = tracks.map { localSource.mediaItem(it.id) }
         withContext(Dispatchers.Main.immediate) {
-            mediaController.setMediaItems(mediaItems, boundedIndex, positionMs.coerceAtLeast(0L))
+            mediaController.setMediaItems(mediaItems, boundedIndex, boundedSeekPositionMs(positionMs))
             mediaController.shuffleModeEnabled = shuffle
             mediaController.repeatMode = repeat.toPlayerRepeatMode()
             mediaController.prepare()
@@ -118,7 +118,10 @@ class PlayerController @Inject constructor(
     }
 
     override fun seekTo(ms: Long) {
-        controller?.seekTo(ms)
+        controller?.let {
+            it.seekTo(boundedSeekPositionMs(ms))
+            publishState(it)
+        }
     }
 
     override fun toggleShuffle() {
@@ -149,8 +152,7 @@ class PlayerController @Inject constructor(
                 mediaController.prepare()
                 mediaController.play()
             } else {
-                val insertionIndex = (mediaController.currentMediaItemIndex + 1)
-                    .coerceIn(0, queue.size)
+                val insertionIndex = playNextInsertionIndex(queue.size, mediaController.currentMediaItemIndex)
                 queue = queue.toMutableList().also { it.add(insertionIndex, track) }
                 mediaController.addMediaItem(insertionIndex, mediaItem)
             }
@@ -195,8 +197,17 @@ class PlayerController @Inject constructor(
 
     private fun skipMissingOrBadItem(player: Player) {
         Toast.makeText(context, "Skipping unavailable track", Toast.LENGTH_SHORT).show()
-        if (player.hasNextMediaItem()) {
+        val failedIndex = currentQueueIndex(queue.size, player.currentMediaItemIndex)
+        val canAdvance = failedIndex
+            ?.let { failedQueueItemHasNext(queue.size, it) }
+            ?: player.hasNextMediaItem()
+        if (failedIndex != null) {
+            queue = queueAfterRemovingIndex(queue, failedIndex) ?: queue
+            player.removeMediaItem(failedIndex)
+        } else if (player.hasNextMediaItem()) {
             player.seekToNextMediaItem()
+        }
+        if (canAdvance && queue.isNotEmpty()) {
             player.prepare()
             player.play()
         } else {
@@ -240,14 +251,14 @@ class PlayerController @Inject constructor(
     }
 
     private fun publishState(player: Player) {
-        val index = player.currentMediaItemIndex.coerceAtLeast(0)
+        val index = currentQueueIndex(queue.size, player.currentMediaItemIndex)
         _playbackState.value = PlaybackState(
-            current = queue.getOrNull(index),
+            current = index?.let(queue::getOrNull),
             isPlaying = player.isPlaying,
             positionMs = player.currentPosition.coerceAtLeast(0L),
             durationMs = player.duration.takeIf { it > 0 } ?: 0L,
             queue = queue,
-            index = index,
+            index = index ?: 0,
             shuffle = player.shuffleModeEnabled,
             repeat = when (player.repeatMode) {
                 Player.REPEAT_MODE_ALL -> RepeatMode.ALL
@@ -268,6 +279,30 @@ class PlayerController @Inject constructor(
 
 internal fun moveQueueTargetIndex(queueSize: Int, index: Int, delta: Int): Int? {
     if (queueSize <= 0 || index !in 0 until queueSize) return null
-    val targetIndex = (index + delta).coerceIn(0, queueSize - 1)
+    val targetIndex = (index.toLong() + delta.toLong())
+        .coerceIn(0L, (queueSize - 1).toLong())
+        .toInt()
     return targetIndex.takeIf { it != index }
+}
+
+internal fun currentQueueIndex(queueSize: Int, playerIndex: Int): Int? {
+    return playerIndex.takeIf { queueSize > 0 && it in 0 until queueSize }
+}
+
+internal fun playNextInsertionIndex(queueSize: Int, playerIndex: Int): Int {
+    if (queueSize <= 0) return 0
+    return currentQueueIndex(queueSize, playerIndex)?.plus(1) ?: queueSize
+}
+
+internal fun <T> queueAfterRemovingIndex(queue: List<T>, index: Int): List<T>? {
+    if (index !in queue.indices) return null
+    return queue.toMutableList().also { it.removeAt(index) }
+}
+
+internal fun failedQueueItemHasNext(queueSize: Int, failedIndex: Int): Boolean {
+    return queueSize > 0 && failedIndex in 0 until queueSize - 1
+}
+
+internal fun boundedSeekPositionMs(positionMs: Long): Long {
+    return positionMs.coerceAtLeast(0L)
 }

@@ -7,13 +7,13 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SearchHistoryDao {
-    @Query("SELECT * FROM search_history ORDER BY searchedAt DESC LIMIT 10")
+    @Query("SELECT * FROM search_history ORDER BY searchedAt DESC, query COLLATE NOCASE ASC LIMIT 10")
     fun observeRecentSearches(): Flow<List<SearchHistoryEntity>>
 
     @Upsert
     suspend fun upsert(search: SearchHistoryEntity)
 
-    @Query("DELETE FROM search_history WHERE query = :query")
+    @Query("DELETE FROM search_history WHERE LOWER(TRIM(query)) = LOWER(TRIM(:query))")
     suspend fun delete(query: String)
 
     @Query("DELETE FROM search_history")

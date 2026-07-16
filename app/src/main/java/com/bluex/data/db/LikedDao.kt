@@ -14,7 +14,7 @@ interface LikedDao {
         """
         SELECT tracks.* FROM tracks
         INNER JOIN liked ON tracks.id = liked.trackId
-        ORDER BY liked.likedAt DESC
+        ORDER BY liked.likedAt DESC, tracks.id ASC
         """,
     )
     fun observeLikedTracks(): Flow<List<TrackEntity>>

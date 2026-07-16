@@ -4,9 +4,9 @@ import com.bluex.data.model.Album
 import com.bluex.data.model.Artist
 import com.bluex.data.model.CoverColor
 import com.bluex.data.model.Folder
+import com.bluex.data.model.Genre
 import com.bluex.data.model.Playlist
 import com.bluex.data.model.Track
-import kotlin.math.abs
 
 fun TrackEntity.toDomain(): Track {
     return Track(
@@ -18,16 +18,19 @@ fun TrackEntity.toDomain(): Track {
         duration = durationMs.formatDuration(),
         durationMs = durationMs,
         dateAdded = dateAdded,
+        trackNo = trackNo,
+        discNo = discNo,
         color = stableCoverColor(album.ifBlank { title }),
         folderPath = folderPath,
         albumArtist = albumArtist,
+        genre = genre,
     )
 }
 
 fun AlbumProjection.toDomain(): Album {
     val displayArtist = albumArtist?.takeIf { it.isNotBlank() } ?: artist
     return Album(
-        id = "${album}|$displayArtist",
+        id = stableAlbumId(album, displayArtist),
         title = album,
         artist = displayArtist,
         artworkUri = artworkUri,
@@ -43,6 +46,7 @@ fun ArtistProjection.toDomain(): Artist {
         id = artist,
         name = artist,
         albumCount = albumCount,
+        songCount = songCount,
         artworkUri = artworkUri,
         color = stableCoverColor(artist),
     )
@@ -68,19 +72,37 @@ fun FolderProjection.toDomain(): Folder {
     )
 }
 
-private fun Long.formatDuration(): String {
-    val totalSeconds = this / 1000
+fun GenreProjection.toDomain(): Genre {
+    return Genre(
+        id = genre,
+        name = genre,
+        songCount = songCount,
+        color = stableCoverColor(genre),
+    )
+}
+
+internal fun Long.formatDuration(): String {
+    val totalSeconds = coerceAtLeast(0L) / 1000
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60
     return "$minutes:${seconds.toString().padStart(2, '0')}"
 }
 
-private fun Long.formatAlbumDuration(): String {
-    val minutes = this / 60000
+internal fun Long.formatAlbumDuration(): String {
+    val durationMs = coerceAtLeast(0L)
+    val minutes = if (durationMs == 0L) 0L else maxOf(1L, durationMs / 60000)
     return "$minutes min"
+}
+
+internal fun stableAlbumId(title: String, artist: String): String {
+    return "${title.escapeAlbumIdPart()}|${artist.escapeAlbumIdPart()}"
+}
+
+private fun String.escapeAlbumIdPart(): String {
+    return replace("\\", "\\\\").replace("|", "\\|")
 }
 
 private fun stableCoverColor(seed: String): CoverColor {
     val values = CoverColor.entries
-    return values[abs(seed.hashCode()) % values.size]
+    return values[Math.floorMod(seed.hashCode(), values.size)]
 }

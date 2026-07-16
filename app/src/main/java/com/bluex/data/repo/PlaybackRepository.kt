@@ -27,6 +27,7 @@ class PlaybackRepository private constructor(
     private val savedQueueDao: SavedQueueDao,
     private val historyDao: HistoryDao,
     private val scope: CoroutineScope,
+    private val persistDelayMs: Long,
     startBackgroundJobs: Boolean,
 ) {
     val playbackState: StateFlow<PlaybackState> = playerController.playbackState
@@ -44,6 +45,7 @@ class PlaybackRepository private constructor(
         savedQueueDao = savedQueueDao,
         historyDao = historyDao,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        persistDelayMs = 250,
         startBackgroundJobs = true,
     )
 
@@ -57,12 +59,19 @@ class PlaybackRepository private constructor(
         savedQueueDao = savedQueueDao,
         historyDao = historyDao,
         scope = scope,
+        persistDelayMs = 0,
         startBackgroundJobs = false,
     )
 
     private data class PlaybackStartEvent(
         val trackId: String?,
         val isPlaying: Boolean,
+    )
+
+    private data class QueueEditKey(
+        val trackIds: List<String>,
+        val index: Int,
+        val currentId: String?,
     )
 
     init {
@@ -88,9 +97,10 @@ class PlaybackRepository private constructor(
 
     suspend fun play(tracks: List<Track>, startIndex: Int = 0) {
         if (tracks.isEmpty()) return
-        playerController.play(tracks, startIndex)
+        val boundedIndex = playbackStartIndex(tracks.size, startIndex) ?: return
+        playerController.play(tracks, boundedIndex)
         persistCurrentQueue()
-        tracks.getOrNull(startIndex.coerceIn(0, tracks.lastIndex))
+        tracks.getOrNull(boundedIndex)
             ?.id
             ?.toLongOrNull()
             ?.let { recordPlaybackStart(it) }
@@ -100,15 +110,21 @@ class PlaybackRepository private constructor(
         if (playerController.playbackState.value.queue.isNotEmpty()) return
         val tracks = savedQueueDao.queueTracks().map { it.toDomain() }
         val state = savedQueueDao.queueState()
-        if (tracks.isNotEmpty()) {
-            playerController.restoreQueue(
-                tracks = tracks,
-                startIndex = state?.currentIndex ?: 0,
-                positionMs = state?.positionMs ?: 0,
-                shuffle = state?.shuffle ?: false,
-                repeat = state?.repeat?.toRepeatMode() ?: RepeatMode.OFF,
-            )
+        if (tracks.isEmpty()) {
+            if (state != null) {
+                savedQueueDao.clearQueue()
+                lastSavedStateKey = null
+            }
+            return
         }
+        val restoredIndex = restoredQueueStartIndex(tracks.size, state?.currentIndex ?: 0)
+        playerController.restoreQueue(
+            tracks = tracks,
+            startIndex = restoredIndex,
+            positionMs = restoredQueuePositionMs(state?.positionMs ?: 0),
+            shuffle = state?.shuffle ?: false,
+            repeat = state?.repeat?.toRepeatMode() ?: RepeatMode.OFF,
+        )
     }
 
     fun playPause() {
@@ -126,7 +142,7 @@ class PlaybackRepository private constructor(
         persistCurrentQueue()
     }
     fun seekTo(ms: Long) {
-        playerController.seekTo(ms)
+        playerController.seekTo(restoredQueuePositionMs(ms))
         persistSoon()
     }
 
@@ -141,27 +157,34 @@ class PlaybackRepository private constructor(
     }
 
     suspend fun playNext(track: Track) {
+        val before = playerController.playbackState.value.queueEditKey()
         playerController.playNext(track)
-        persistCurrentQueue()
+        persistCurrentQueueIfQueueChanged(before)
     }
 
     suspend fun addToQueue(track: Track) {
+        val before = playerController.playbackState.value.queueEditKey()
         playerController.addToQueue(track)
-        persistCurrentQueue()
+        persistCurrentQueueIfQueueChanged(before)
     }
 
     suspend fun removeQueueItem(index: Int) {
+        val before = playerController.playbackState.value.queueEditKey()
         playerController.removeQueueItem(index)
-        if (playerController.playbackState.value.queue.isEmpty()) {
+        val state = playerController.playbackState.value
+        if (state.queueEditKey() == before) return
+        if (state.queue.isEmpty()) {
             savedQueueDao.clearQueue()
+            lastSavedStateKey = null
         } else {
             persistCurrentQueue()
         }
     }
 
     suspend fun moveQueueItem(index: Int, delta: Int) {
+        val before = playerController.playbackState.value.queueEditKey()
         playerController.moveQueueItem(index, delta)
-        persistCurrentQueue()
+        persistCurrentQueueIfQueueChanged(before)
     }
 
     private suspend fun persistCurrentQueue() {
@@ -171,9 +194,14 @@ class PlaybackRepository private constructor(
         }
     }
 
+    private suspend fun persistCurrentQueueIfQueueChanged(before: QueueEditKey) {
+        if (playerController.playbackState.value.queueEditKey() == before) return
+        persistCurrentQueue()
+    }
+
     private fun persistSoon() {
         scope.launch {
-            delay(250)
+            delay(persistDelayMs)
             persistCurrentQueue()
         }
     }
@@ -182,33 +210,39 @@ class PlaybackRepository private constructor(
         val tracks = state.queue
         if (tracks.isEmpty()) return
         val boundedIndex = state.index.coerceIn(0, tracks.lastIndex)
+        val boundedPositionMs = restoredQueuePositionMs(state.positionMs)
+        val items = tracks.mapIndexed { index, track ->
+            val trackId = track.id.toLongOrNull()
+            if (trackId == null) {
+                savedQueueDao.clearQueue()
+                lastSavedStateKey = null
+                return
+            }
+            SavedQueueItemEntity(position = index, trackId = trackId)
+        }
         val savedStateKey = buildString {
             append(tracks.joinToString(",") { it.id })
             append('|')
             append(boundedIndex)
             append('|')
-            append(state.positionMs / 1_000)
+            append(boundedPositionMs / 1_000)
             append('|')
             append(state.shuffle)
             append('|')
             append(state.repeat.name)
         }
         if (savedStateKey == lastSavedStateKey) return
-        lastSavedStateKey = savedStateKey
-        val items = tracks.mapIndexedNotNull { index, track ->
-            val trackId = track.id.toLongOrNull() ?: return@mapIndexedNotNull null
-            SavedQueueItemEntity(position = index, trackId = trackId)
-        }
         savedQueueDao.saveQueue(
             items = items,
             state = SavedQueueStateEntity(
                 currentIndex = boundedIndex,
-                positionMs = state.positionMs.coerceAtLeast(0L),
+                positionMs = boundedPositionMs,
                 shuffle = state.shuffle,
                 repeat = state.repeat.name,
                 updatedAt = System.currentTimeMillis(),
             ),
         )
+        lastSavedStateKey = savedStateKey
     }
 
     private suspend fun recordPlaybackStart(trackId: Long) {
@@ -227,4 +261,24 @@ class PlaybackRepository private constructor(
     private fun String.toRepeatMode(): RepeatMode {
         return runCatching { RepeatMode.valueOf(this) }.getOrDefault(RepeatMode.OFF)
     }
+
+    private fun PlaybackState.queueEditKey(): QueueEditKey {
+        return QueueEditKey(
+            trackIds = queue.map { it.id },
+            index = index,
+            currentId = current?.id,
+        )
+    }
+}
+
+internal fun restoredQueueStartIndex(queueSize: Int, savedIndex: Int): Int {
+    return if (queueSize <= 0) 0 else savedIndex.coerceIn(0, queueSize - 1)
+}
+
+internal fun restoredQueuePositionMs(savedPositionMs: Long): Long {
+    return savedPositionMs.coerceAtLeast(0L)
+}
+
+internal fun playbackStartIndex(queueSize: Int, requestedIndex: Int): Int? {
+    return if (queueSize <= 0) null else requestedIndex.coerceIn(0, queueSize - 1)
 }

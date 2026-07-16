@@ -16,11 +16,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
-import kotlin.coroutines.EmptyCoroutineContext
 
 class PlaybackRepositoryTest {
     @Test
@@ -33,6 +34,41 @@ class PlaybackRepositoryTest {
 
         assertTrue(savedQueueDao.clearQueueCalled)
         assertTrue(savedQueueDao.savedItems.isEmpty())
+    }
+
+    @Test
+    fun playingSameQueueAfterClearingFinalItemSavesQueueAgain() = runBlocking {
+        val controller = FakePlaybackController()
+        val savedQueueDao = FakeSavedQueueDao()
+        val repository = playbackRepository(controller, savedQueueDao)
+        val queue = listOf(track("10"))
+
+        repository.play(queue)
+        repository.removeQueueItem(0)
+        repository.play(queue)
+
+        assertEquals(listOf(SavedQueueItemEntity(position = 0, trackId = 10)), savedQueueDao.savedItems)
+        assertEquals(0, savedQueueDao.savedState?.currentIndex)
+    }
+
+    @Test
+    fun sameQueueRetriesPersistenceAfterFailedSave() = runBlocking {
+        val controller = FakePlaybackController()
+        val savedQueueDao = FakeSavedQueueDao(failNextInsert = true)
+        val repository = playbackRepository(controller, savedQueueDao)
+        val queue = listOf(track("10"))
+
+        try {
+            repository.play(queue)
+            fail("Expected the first queue save to fail")
+        } catch (expected: IllegalStateException) {
+            assertEquals("insert failed", expected.message)
+        }
+
+        repository.play(queue)
+
+        assertEquals(listOf(SavedQueueItemEntity(position = 0, trackId = 10)), savedQueueDao.savedItems)
+        assertEquals(0, savedQueueDao.savedState?.currentIndex)
     }
 
     @Test
@@ -49,6 +85,160 @@ class PlaybackRepositoryTest {
     }
 
     @Test
+    fun removeInvalidQueueItemDoesNotPersistOrClearSavedQueue() = runBlocking {
+        val controller = FakePlaybackController(queue = listOf(track("10")))
+        val savedQueueDao = FakeSavedQueueDao()
+        val repository = playbackRepository(controller, savedQueueDao)
+
+        repository.removeQueueItem(5)
+
+        assertFalse(savedQueueDao.clearQueueCalled)
+        assertTrue(savedQueueDao.savedItems.isEmpty())
+        assertEquals(null, savedQueueDao.savedState)
+    }
+
+    @Test
+    fun moveQueueItemPersistsReorderedQueue() = runBlocking {
+        val controller = FakePlaybackController(queue = listOf(track("10"), track("20"), track("30")))
+        val savedQueueDao = FakeSavedQueueDao()
+        val repository = playbackRepository(controller, savedQueueDao)
+
+        repository.moveQueueItem(0, 1)
+
+        assertEquals(
+            listOf(
+                SavedQueueItemEntity(position = 0, trackId = 20),
+                SavedQueueItemEntity(position = 1, trackId = 10),
+                SavedQueueItemEntity(position = 2, trackId = 30),
+            ),
+            savedQueueDao.savedItems,
+        )
+        assertEquals(1, savedQueueDao.savedState?.currentIndex)
+    }
+
+    @Test
+    fun moveInvalidQueueItemDoesNotPersistSavedQueue() = runBlocking {
+        val controller = FakePlaybackController(queue = listOf(track("10"), track("20")))
+        val savedQueueDao = FakeSavedQueueDao()
+        val repository = playbackRepository(controller, savedQueueDao)
+
+        repository.moveQueueItem(9, 1)
+
+        assertTrue(savedQueueDao.savedItems.isEmpty())
+        assertEquals(null, savedQueueDao.savedState)
+    }
+
+    @Test
+    fun playNextPersistsChangedQueue() = runBlocking {
+        val controller = FakePlaybackController(queue = listOf(track("10"), track("30")))
+        val savedQueueDao = FakeSavedQueueDao()
+        val repository = playbackRepository(controller, savedQueueDao)
+
+        repository.playNext(track("20"))
+
+        assertEquals(
+            listOf(
+                SavedQueueItemEntity(position = 0, trackId = 10),
+                SavedQueueItemEntity(position = 1, trackId = 20),
+                SavedQueueItemEntity(position = 2, trackId = 30),
+            ),
+            savedQueueDao.savedItems,
+        )
+        assertEquals(0, savedQueueDao.savedState?.currentIndex)
+    }
+
+    @Test
+    fun playNextNoOpDoesNotPersistSavedQueue() = runBlocking {
+        val controller = FakePlaybackController(queue = listOf(track("10")), ignoreQueueAdds = true)
+        val savedQueueDao = FakeSavedQueueDao()
+        val repository = playbackRepository(controller, savedQueueDao)
+
+        repository.playNext(track("20"))
+
+        assertTrue(savedQueueDao.savedItems.isEmpty())
+        assertEquals(null, savedQueueDao.savedState)
+    }
+
+    @Test
+    fun addToQueuePersistsChangedQueue() = runBlocking {
+        val controller = FakePlaybackController(queue = listOf(track("10")))
+        val savedQueueDao = FakeSavedQueueDao()
+        val repository = playbackRepository(controller, savedQueueDao)
+
+        repository.addToQueue(track("20"))
+
+        assertEquals(
+            listOf(
+                SavedQueueItemEntity(position = 0, trackId = 10),
+                SavedQueueItemEntity(position = 1, trackId = 20),
+            ),
+            savedQueueDao.savedItems,
+        )
+        assertEquals(0, savedQueueDao.savedState?.currentIndex)
+    }
+
+    @Test
+    fun addToQueueNoOpDoesNotPersistSavedQueue() = runBlocking {
+        val controller = FakePlaybackController(queue = listOf(track("10")), ignoreQueueAdds = true)
+        val savedQueueDao = FakeSavedQueueDao()
+        val repository = playbackRepository(controller, savedQueueDao)
+
+        repository.addToQueue(track("20"))
+
+        assertTrue(savedQueueDao.savedItems.isEmpty())
+        assertEquals(null, savedQueueDao.savedState)
+    }
+
+    @Test
+    fun seekToPersistsNewPosition() = runBlocking {
+        val controller = FakePlaybackController(queue = listOf(track("10")))
+        val savedQueueDao = FakeSavedQueueDao()
+        val repository = playbackRepository(controller, savedQueueDao)
+
+        repository.seekTo(42_000)
+        yield()
+
+        assertEquals(42_000L, savedQueueDao.savedState?.positionMs)
+    }
+
+    @Test
+    fun seekToClampsNegativePositionBeforeControllerAndPersistence() = runBlocking {
+        val controller = FakePlaybackController(queue = listOf(track("10")))
+        val savedQueueDao = FakeSavedQueueDao()
+        val repository = playbackRepository(controller, savedQueueDao)
+
+        repository.seekTo(-42_000)
+        yield()
+
+        assertEquals(0L, controller.lastSeekPositionMs)
+        assertEquals(0L, savedQueueDao.savedState?.positionMs)
+    }
+
+    @Test
+    fun toggleShufflePersistsSavedQueueState() = runBlocking {
+        val controller = FakePlaybackController(queue = listOf(track("10")))
+        val savedQueueDao = FakeSavedQueueDao()
+        val repository = playbackRepository(controller, savedQueueDao)
+
+        repository.toggleShuffle()
+        yield()
+
+        assertEquals(true, savedQueueDao.savedState?.shuffle)
+    }
+
+    @Test
+    fun cycleRepeatPersistsSavedQueueState() = runBlocking {
+        val controller = FakePlaybackController(queue = listOf(track("10")))
+        val savedQueueDao = FakeSavedQueueDao()
+        val repository = playbackRepository(controller, savedQueueDao)
+
+        repository.cycleRepeat()
+        yield()
+
+        assertEquals(RepeatMode.ALL.name, savedQueueDao.savedState?.repeat)
+    }
+
+    @Test
     fun playEmptyTrackListDoesNotPersistQueue() = runBlocking {
         val controller = FakePlaybackController()
         val savedQueueDao = FakeSavedQueueDao()
@@ -58,6 +248,68 @@ class PlaybackRepositoryTest {
 
         assertFalse(controller.playCalled)
         assertTrue(savedQueueDao.savedItems.isEmpty())
+    }
+
+    @Test
+    fun playNonPersistableTrackIdClearsSavedQueueInsteadOfSavingPartialState() = runBlocking {
+        val controller = FakePlaybackController()
+        val savedQueueDao = FakeSavedQueueDao(
+            savedState = SavedQueueStateEntity(currentIndex = 0, updatedAt = 100),
+        )
+        val repository = playbackRepository(controller, savedQueueDao)
+
+        repository.play(listOf(track("sample-track")))
+
+        assertTrue(controller.playCalled)
+        assertTrue(savedQueueDao.clearQueueCalled)
+        assertTrue(savedQueueDao.savedItems.isEmpty())
+        assertEquals(null, savedQueueDao.savedState)
+    }
+
+    @Test
+    fun playRecordsStartedTrackInHistory() = runBlocking {
+        val historyDao = FakeHistoryDao()
+        val repository = playbackRepository(
+            controller = FakePlaybackController(),
+            savedQueueDao = FakeSavedQueueDao(),
+            historyDao = historyDao,
+        )
+
+        repository.play(listOf(track("10"), track("20")), startIndex = 1)
+
+        assertEquals(listOf(20L), historyDao.inserted.map { it.trackId })
+    }
+
+    @Test
+    fun playBoundsStartIndexBeforeControllerAndHistory() = runBlocking {
+        val controller = FakePlaybackController()
+        val historyDao = FakeHistoryDao()
+        val repository = playbackRepository(
+            controller = controller,
+            savedQueueDao = FakeSavedQueueDao(),
+            historyDao = historyDao,
+        )
+
+        repository.play(listOf(track("10"), track("20")), startIndex = 9)
+
+        assertEquals(1, controller.playStartIndex)
+        assertEquals(listOf(20L), historyDao.inserted.map { it.trackId })
+    }
+
+    @Test
+    fun playDebouncesImmediateRepeatHistoryWrites() = runBlocking {
+        val historyDao = FakeHistoryDao()
+        val repository = playbackRepository(
+            controller = FakePlaybackController(),
+            savedQueueDao = FakeSavedQueueDao(),
+            historyDao = historyDao,
+        )
+        val queue = listOf(track("10"))
+
+        repository.play(queue)
+        repository.play(queue)
+
+        assertEquals(listOf(10L), historyDao.inserted.map { it.trackId })
     }
 
     @Test
@@ -85,6 +337,43 @@ class PlaybackRepositoryTest {
     }
 
     @Test
+    fun restoreSavedQueueClampsStaleIndexAndPosition() = runBlocking {
+        val controller = FakePlaybackController()
+        val savedQueueDao = FakeSavedQueueDao(
+            queuedTracks = listOf(trackEntity(10), trackEntity(20)),
+            savedState = SavedQueueStateEntity(
+                currentIndex = 9,
+                positionMs = -42_000,
+                updatedAt = 100,
+            ),
+        )
+        val repository = playbackRepository(controller, savedQueueDao)
+
+        repository.restoreSavedQueue()
+
+        assertEquals(1, controller.restoredStartIndex)
+        assertEquals(0L, controller.restoredPositionMs)
+    }
+
+    @Test
+    fun restoreSavedQueueFallsBackForInvalidRepeatMode() = runBlocking {
+        val controller = FakePlaybackController()
+        val savedQueueDao = FakeSavedQueueDao(
+            queuedTracks = listOf(trackEntity(10)),
+            savedState = SavedQueueStateEntity(
+                currentIndex = 0,
+                repeat = "INVALID",
+                updatedAt = 100,
+            ),
+        )
+        val repository = playbackRepository(controller, savedQueueDao)
+
+        repository.restoreSavedQueue()
+
+        assertEquals(RepeatMode.OFF, controller.restoredRepeat)
+    }
+
+    @Test
     fun restoreSavedQueueDoesNotReplaceExistingQueue() = runBlocking {
         val controller = FakePlaybackController(queue = listOf(track("10")))
         val savedQueueDao = FakeSavedQueueDao(
@@ -96,6 +385,45 @@ class PlaybackRepositoryTest {
         repository.restoreSavedQueue()
 
         assertFalse(controller.restoreCalled)
+    }
+
+    @Test
+    fun restoreSavedQueueClearsStaleStateWhenSavedTracksAreGone() = runBlocking {
+        val controller = FakePlaybackController()
+        val savedQueueDao = FakeSavedQueueDao(
+            queuedTracks = emptyList(),
+            savedState = SavedQueueStateEntity(currentIndex = 0, updatedAt = 100),
+        )
+        val repository = playbackRepository(controller, savedQueueDao)
+
+        repository.restoreSavedQueue()
+
+        assertFalse(controller.restoreCalled)
+        assertTrue(savedQueueDao.clearQueueCalled)
+        assertTrue(savedQueueDao.savedItems.isEmpty())
+        assertEquals(null, savedQueueDao.savedState)
+    }
+
+    @Test
+    fun restoredQueueStartIndexBoundsSavedIndexToRestoredQueue() {
+        assertEquals(0, restoredQueueStartIndex(queueSize = 0, savedIndex = 4))
+        assertEquals(0, restoredQueueStartIndex(queueSize = 3, savedIndex = -1))
+        assertEquals(2, restoredQueueStartIndex(queueSize = 3, savedIndex = 9))
+        assertEquals(1, restoredQueueStartIndex(queueSize = 3, savedIndex = 1))
+    }
+
+    @Test
+    fun restoredQueuePositionMsDropsNegativePosition() {
+        assertEquals(0L, restoredQueuePositionMs(-1))
+        assertEquals(42_000L, restoredQueuePositionMs(42_000))
+    }
+
+    @Test
+    fun playbackStartIndexBoundsRequestedIndexToQueue() {
+        assertEquals(null, playbackStartIndex(queueSize = 0, requestedIndex = 0))
+        assertEquals(0, playbackStartIndex(queueSize = 2, requestedIndex = -1))
+        assertEquals(1, playbackStartIndex(queueSize = 2, requestedIndex = 9))
+        assertEquals(1, playbackStartIndex(queueSize = 2, requestedIndex = 1))
     }
 
     private fun track(id: String) = Track(
@@ -125,33 +453,38 @@ class PlaybackRepositoryTest {
         size = 1_000,
     )
 
-    private fun playbackRepository(
+    private fun CoroutineScope.playbackRepository(
         controller: PlaybackController,
         savedQueueDao: SavedQueueDao,
+        historyDao: HistoryDao = FakeHistoryDao(),
     ) = PlaybackRepository(
         playerController = controller,
         savedQueueDao = savedQueueDao,
-        historyDao = FakeHistoryDao(),
-        scope = CoroutineScope(EmptyCoroutineContext),
+        historyDao = historyDao,
+        scope = this,
     )
 }
 
 private class FakePlaybackController(
     queue: List<Track> = emptyList(),
+    private val ignoreQueueAdds: Boolean = false,
 ) : PlaybackController {
     private val state = MutableStateFlow(PlaybackState(queue = queue, current = queue.firstOrNull()))
     var playCalled = false
+    var playStartIndex: Int? = null
     var restoreCalled = false
     var restoredTracks: List<Track> = emptyList()
     var restoredStartIndex = 0
     var restoredPositionMs = 0L
     var restoredShuffle = false
     var restoredRepeat = RepeatMode.OFF
+    var lastSeekPositionMs: Long? = null
 
     override val playbackState = state
 
     override suspend fun play(tracks: List<Track>, startIndex: Int) {
         playCalled = true
+        playStartIndex = startIndex
         state.value = PlaybackState(
             current = tracks.getOrNull(startIndex),
             queue = tracks,
@@ -177,11 +510,45 @@ private class FakePlaybackController(
     override fun playPause() = Unit
     override fun next() = Unit
     override fun previous() = Unit
-    override fun seekTo(ms: Long) = Unit
-    override fun toggleShuffle() = Unit
-    override fun cycleRepeat() = Unit
-    override suspend fun playNext(track: Track) = Unit
-    override suspend fun addToQueue(track: Track) = Unit
+    override fun seekTo(ms: Long) {
+        lastSeekPositionMs = ms
+        state.value = state.value.copy(positionMs = ms)
+    }
+    override fun toggleShuffle() {
+        state.value = state.value.copy(shuffle = !state.value.shuffle)
+    }
+
+    override fun cycleRepeat() {
+        state.value = state.value.copy(
+            repeat = when (state.value.repeat) {
+                RepeatMode.OFF -> RepeatMode.ALL
+                RepeatMode.ALL -> RepeatMode.ONE
+                RepeatMode.ONE -> RepeatMode.OFF
+            },
+        )
+    }
+
+    override suspend fun playNext(track: Track) {
+        if (ignoreQueueAdds) return
+        val queue = state.value.queue.toMutableList()
+        if (queue.isEmpty()) {
+            state.value = PlaybackState(current = track, queue = listOf(track), index = 0)
+            return
+        }
+        val insertionIndex = (state.value.index + 1).coerceIn(0, queue.size)
+        queue.add(insertionIndex, track)
+        state.value = state.value.copy(queue = queue)
+    }
+
+    override suspend fun addToQueue(track: Track) {
+        if (ignoreQueueAdds) return
+        val queue = state.value.queue + track
+        state.value = state.value.copy(
+            current = state.value.current ?: track,
+            queue = queue,
+            index = state.value.index.coerceIn(0, queue.lastIndex),
+        )
+    }
 
     override fun removeQueueItem(index: Int) {
         val queue = state.value.queue.toMutableList()
@@ -195,12 +562,27 @@ private class FakePlaybackController(
         }
     }
 
-    override fun moveQueueItem(index: Int, delta: Int) = Unit
+    override fun moveQueueItem(index: Int, delta: Int) {
+        val queue = state.value.queue.toMutableList()
+        if (index !in queue.indices) return
+        val targetIndex = (index + delta).coerceIn(0, queue.lastIndex)
+        if (targetIndex == index) return
+        val currentId = state.value.current?.id
+        val item = queue.removeAt(index)
+        queue.add(targetIndex, item)
+        val currentIndex = queue.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+        state.value = state.value.copy(
+            current = queue.getOrNull(currentIndex),
+            queue = queue,
+            index = currentIndex,
+        )
+    }
 }
 
 private class FakeSavedQueueDao(
     private val queuedTracks: List<TrackEntity> = emptyList(),
     savedState: SavedQueueStateEntity? = null,
+    private var failNextInsert: Boolean = false,
 ) : SavedQueueDao() {
     val savedItems = mutableListOf<SavedQueueItemEntity>()
     var savedState: SavedQueueStateEntity? = savedState
@@ -216,6 +598,10 @@ private class FakeSavedQueueDao(
     override suspend fun queueState(): SavedQueueStateEntity? = savedState
 
     override suspend fun insertItems(items: List<SavedQueueItemEntity>) {
+        if (failNextInsert) {
+            failNextInsert = false
+            throw IllegalStateException("insert failed")
+        }
         savedItems += items
     }
 
@@ -233,7 +619,11 @@ private class FakeSavedQueueDao(
 }
 
 private class FakeHistoryDao : HistoryDao {
-    override suspend fun insert(history: PlayHistoryEntity) = Unit
+    val inserted = mutableListOf<PlayHistoryEntity>()
+
+    override suspend fun insert(history: PlayHistoryEntity) {
+        inserted += history
+    }
 
     override fun observeRecentlyPlayed(limit: Int): Flow<List<TrackEntity>> = flowOf(emptyList())
 

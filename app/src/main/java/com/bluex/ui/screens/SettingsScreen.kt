@@ -19,6 +19,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,13 +34,16 @@ import com.bluex.ui.theme.Surface
 @Composable
 fun SettingsScreen(
     isScanning: Boolean,
+    scanProgressCount: Int?,
     lastScanCount: Int?,
     songCount: Int,
     albumCount: Int,
     artistCount: Int,
     folderCount: Int,
+    reduceMotion: Boolean,
     onBack: () -> Unit,
     onRescan: () -> Unit,
+    onReduceMotion: (Boolean) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -61,19 +65,26 @@ fun SettingsScreen(
         Text("Settings", style = MaterialTheme.typography.headlineSmall)
         SettingsSection("Library") {
             Text(
-                text = "$songCount songs indexed",
+                text = "${countLabel(songCount, "song")} indexed",
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(
-                text = "$albumCount albums - $artistCount artists - $folderCount folders",
+                text = "${countLabel(albumCount, "album")} - ${countLabel(artistCount, "artist")} - ${countLabel(folderCount, "folder")}",
                 color = Dim,
                 style = MaterialTheme.typography.bodyMedium,
             )
             lastScanCount?.let { count ->
                 Text(
-                    text = "Last scan found $count songs.",
+                    text = "Last scan found ${countLabel(count, "song")}.",
                     color = Dim,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (isScanning) {
+                Text(
+                    text = "${countLabel(scanProgressCount ?: 0, "song")} found so far.",
+                    color = Gold,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -89,7 +100,28 @@ fun SettingsScreen(
             }
         }
         SettingsSection("Playback") {
-            Text("Motion follows Android animation scale.", color = Dim)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Reduce motion",
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = "Stops turntable motion. Android animation scale is still respected.",
+                        color = Dim,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Switch(
+                    checked = reduceMotion,
+                    onCheckedChange = onReduceMotion,
+                )
+            }
         }
         SettingsSection("About") {
             Text("Bluex", style = MaterialTheme.typography.titleMedium)

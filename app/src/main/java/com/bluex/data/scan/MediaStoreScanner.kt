@@ -23,6 +23,11 @@ data class ScanResult(
     val completed: Boolean,
 )
 
+data class ParsedTrackNumber(
+    val trackNo: Int,
+    val discNo: Int,
+)
+
 @Singleton
 class MediaStoreScanner @Inject constructor(
     @param:ApplicationContext private val context: Context,
@@ -45,8 +50,9 @@ class MediaStoreScanner @Inject constructor(
     }
 
     @SuppressLint("InlinedApi")
-    suspend fun scan(): ScanResult = withContext(Dispatchers.IO) {
+    suspend fun scan(onProgress: (Int) -> Unit = {}): ScanResult = withContext(Dispatchers.IO) {
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        val genresByAudioId = runCatching { loadGenresByAudioId() }.getOrDefault(emptyMap())
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.TITLE,
@@ -67,40 +73,80 @@ class MediaStoreScanner @Inject constructor(
             projection,
             "${MediaStore.Audio.Media.IS_MUSIC} != 0",
             null,
-            "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC",
+            mediaStoreAudioSortOrder(),
         ) ?: return@withContext ScanResult(count = rows.size, completed = false)
         cursor.use {
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID))
                 val trackNoRaw = cursor.getIntOrDefault(MediaStore.Audio.Media.TRACK)
+                val trackNumber = parseMediaStoreTrackNumber(trackNoRaw)
                 val path = cursor.getStringOrNull(MediaStore.Audio.Media.DATA).orEmpty()
                 val albumId = cursor.getLongOrDefault(MediaStore.Audio.Media.ALBUM_ID)
                 rows += TrackEntity(
                     id = id,
                     uri = ContentUris.withAppendedId(collection, id).toString(),
-                    title = cursor.getStringOrNull(MediaStore.Audio.Media.TITLE) ?: "Unknown title",
-                    artist = cursor.getStringOrNull(MediaStore.Audio.Media.ARTIST) ?: "Unknown artist",
-                    album = cursor.getStringOrNull(MediaStore.Audio.Media.ALBUM) ?: "Unknown album",
-                    albumArtist = cursor.getStringOrNull(MediaStore.Audio.Media.ALBUM_ARTIST),
-                    trackNo = if (trackNoRaw > 1000) trackNoRaw % 1000 else trackNoRaw,
-                    discNo = if (trackNoRaw > 1000) trackNoRaw / 1000 else 1,
-                    durationMs = cursor.getLongOrDefault(MediaStore.Audio.Media.DURATION),
-                    year = cursor.getIntOrNull(MediaStore.Audio.Media.YEAR),
-                    genre = null,
+                    title = mediaTextOrUnknown(cursor.getStringOrNull(MediaStore.Audio.Media.TITLE), "Unknown title"),
+                    artist = mediaTextOrUnknown(cursor.getStringOrNull(MediaStore.Audio.Media.ARTIST), "Unknown artist"),
+                    album = mediaTextOrUnknown(cursor.getStringOrNull(MediaStore.Audio.Media.ALBUM), "Unknown album"),
+                    albumArtist = optionalMediaText(cursor.getStringOrNull(MediaStore.Audio.Media.ALBUM_ARTIST)),
+                    trackNo = trackNumber.trackNo,
+                    discNo = trackNumber.discNo,
+                    durationMs = mediaNonNegativeLong(cursor.getLongOrDefault(MediaStore.Audio.Media.DURATION)),
+                    year = mediaYearOrNull(cursor.getIntOrNull(MediaStore.Audio.Media.YEAR)),
+                    genre = genresByAudioId[id],
                     artworkUri = albumId
                         .takeIf { it > 0L }
                         ?.let { "content://media/external/audio/albumart/$it" },
                     folderPath = path.substringBeforeLast('/', missingDelimiterValue = ""),
-                    dateAdded = cursor.getLongOrDefault(MediaStore.Audio.Media.DATE_ADDED),
-                    size = cursor.getLongOrDefault(MediaStore.Audio.Media.SIZE),
+                    dateAdded = mediaNonNegativeLong(cursor.getLongOrDefault(MediaStore.Audio.Media.DATE_ADDED)),
+                    size = mediaNonNegativeLong(cursor.getLongOrDefault(MediaStore.Audio.Media.SIZE)),
                 )
+                if (rows.size == 1 || rows.size % 25 == 0) {
+                    onProgress(rows.size)
+                }
             }
         }
+        onProgress(rows.size)
         val scannedIds = rows.map { it.id }.toSet()
         val staleIds = trackDao.allIds().filterNot { it in scannedIds }
         if (rows.isNotEmpty()) trackDao.upsertAll(rows)
         if (staleIds.isNotEmpty()) trackDao.deleteIds(staleIds)
         ScanResult(count = rows.size, completed = true)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun loadGenresByAudioId(): Map<Long, String> {
+        val genresByAudioId = mutableMapOf<Long, String>()
+        val genreCursor = context.contentResolver.query(
+            MediaStore.Audio.Genres.EXTERNAL_CONTENT_URI,
+            arrayOf(MediaStore.Audio.Genres._ID, MediaStore.Audio.Genres.NAME),
+            null,
+            null,
+            null,
+        ) ?: return emptyMap()
+        genreCursor.use { genres ->
+            while (genres.moveToNext()) {
+                val genreId = genres.getLongOrDefault(MediaStore.Audio.Genres._ID)
+                val genreName = mediaGenreOrNull(genres.getStringOrNull(MediaStore.Audio.Genres.NAME))
+                    ?: continue
+                val membersUri = MediaStore.Audio.Genres.Members.getContentUri("external", genreId)
+                context.contentResolver.query(
+                    membersUri,
+                    arrayOf(MediaStore.Audio.Genres.Members.AUDIO_ID),
+                    null,
+                    null,
+                    null,
+                )?.use { members ->
+                    while (members.moveToNext()) {
+                        val audioId = members.getLongOrDefault(MediaStore.Audio.Genres.Members.AUDIO_ID)
+                        if (audioId > 0L && audioId !in genresByAudioId) {
+                            genresByAudioId[audioId] = genreName
+                        }
+                    }
+                }
+            }
+        }
+        return genresByAudioId
     }
 
     private fun android.database.Cursor.getIntOrNull(columnName: String): Int? {
@@ -123,3 +169,46 @@ class MediaStoreScanner @Inject constructor(
         return if (index >= 0 && !isNull(index)) getString(index) else null
     }
 }
+
+internal fun parseMediaStoreTrackNumber(raw: Int): ParsedTrackNumber {
+    if (raw <= 0) return ParsedTrackNumber(trackNo = 0, discNo = 1)
+    if (raw < 1000) return ParsedTrackNumber(trackNo = raw, discNo = 1)
+    return ParsedTrackNumber(
+        trackNo = raw % 1000,
+        discNo = (raw / 1000).coerceAtLeast(1),
+    )
+}
+
+internal fun mediaTextOrUnknown(value: String?, fallback: String): String {
+    return optionalMediaText(value) ?: fallback
+}
+
+internal fun optionalMediaText(value: String?): String? {
+    return value
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() && !it.equals(MEDIASTORE_UNKNOWN_TEXT, ignoreCase = true) }
+}
+
+internal fun mediaGenreOrNull(value: String?): String? {
+    return optionalMediaText(value)
+}
+
+internal fun mediaYearOrNull(value: Int?): Int? {
+    return value?.takeIf { it > 0 }
+}
+
+internal fun mediaNonNegativeLong(value: Long): Long {
+    return value.coerceAtLeast(0L)
+}
+
+@SuppressLint("InlinedApi")
+internal fun mediaStoreAudioSortOrder(): String {
+    return listOf(
+        "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC",
+        "${MediaStore.Audio.Media.ARTIST} COLLATE NOCASE ASC",
+        "${MediaStore.Audio.Media.ALBUM} COLLATE NOCASE ASC",
+        "${MediaStore.Audio.Media._ID} ASC",
+    ).joinToString(", ")
+}
+
+private const val MEDIASTORE_UNKNOWN_TEXT = "<unknown>"

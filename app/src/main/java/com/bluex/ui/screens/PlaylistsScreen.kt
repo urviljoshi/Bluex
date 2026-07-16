@@ -10,9 +10,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -31,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.bluex.data.model.CoverColor
 import com.bluex.data.model.Playlist
@@ -39,6 +41,7 @@ import com.bluex.ui.components.NavRow
 import com.bluex.ui.theme.Dim
 import com.bluex.ui.theme.Gold
 import com.bluex.ui.theme.Ink
+
 
 @Composable
 fun PlaylistsScreen(
@@ -52,31 +55,33 @@ fun PlaylistsScreen(
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var renamingPlaylist by remember { mutableStateOf<Playlist?>(null) }
-    Column(
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(Ink)
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.weight(1f)) {
-                AppHeader(title = "Playlists")
-            }
-            IconButton(onClick = { showCreateDialog = true }) {
-                Icon(Icons.Rounded.Add, contentDescription = "Create playlist", tint = Dim)
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.weight(1f)) {
+                    AppHeader(title = "Playlists")
+                }
+                IconButton(onClick = { showCreateDialog = true }) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Create playlist", tint = Dim)
+                }
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        item {
             LikedSongsRow(likedCount = likedCount, onClick = onOpenLikedSongs)
-            playlists.forEach { playlist ->
-                PlaylistRow(
-                    playlist = playlist,
-                    onClick = { onOpenPlaylist(playlist) },
-                    onRename = { renamingPlaylist = playlist },
-                    onDelete = { onDeletePlaylist(playlist) },
-                )
-            }
+        }
+        items(playlists, key = { it.id }) { playlist ->
+            PlaylistRow(
+                playlist = playlist,
+                onClick = { onOpenPlaylist(playlist) },
+                onRename = { renamingPlaylist = playlist },
+                onDelete = { onDeletePlaylist(playlist) },
+            )
         }
     }
     if (showCreateDialog) {
@@ -115,23 +120,25 @@ private fun LikedSongsRow(likedCount: Int, onClick: () -> Unit) {
         }
         Column(modifier = Modifier.weight(1f)) {
             Text("Liked Songs", style = MaterialTheme.typography.bodyMedium)
-            Text("$likedCount songs", color = Dim, style = MaterialTheme.typography.bodySmall)
+            Text(countLabel(likedCount, "song"), color = Dim, style = MaterialTheme.typography.bodySmall)
         }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = Dim,
+        )
     }
 }
 
 @Composable
 private fun PlaylistRow(playlist: Playlist, onClick: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .clickable(onClick = onClick),
-        ) {
+        Box(modifier = Modifier.weight(1f)) {
             NavRow(
                 title = playlist.name,
-                subtitle = "${playlist.count} songs",
+                subtitle = countLabel(playlist.count, "song"),
                 color = playlist.color,
+                onClick = onClick,
             )
         }
         IconButton(onClick = onRename) {

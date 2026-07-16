@@ -2,8 +2,10 @@ package com.bluex.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -19,10 +24,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -50,26 +55,33 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.bluex.data.model.PlaybackState
 import com.bluex.data.model.Playlist
 import com.bluex.data.model.RepeatMode
 import com.bluex.data.model.Track
+import com.bluex.data.model.playbackProgressFraction
 import com.bluex.ui.components.NavRow
 import com.bluex.ui.components.TrackRow
 import com.bluex.ui.components.Turntable
+import com.bluex.ui.components.playbackTransportEnabled
 import com.bluex.ui.theme.BackgroundTop
 import com.bluex.ui.theme.Dim
 import com.bluex.ui.theme.Gold
 import com.bluex.ui.theme.GoldDark
 import com.bluex.ui.theme.Ink
 
+@Preview
 @Composable
 fun NowPlayingScreen(
     playback: PlaybackState,
     playlists: List<Playlist>,
     isCurrentLiked: Boolean,
+    reduceMotion: Boolean,
     onCollapse: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
@@ -84,115 +96,144 @@ fun NowPlayingScreen(
     onMoveQueueIndex: (Int, Int) -> Unit,
 ) {
     val current = playback.current
+    val transportEnabled = playbackTransportEnabled(playback)
+    val collapseDragThreshold = with(LocalDensity.current) { 96.dp.toPx() }
+    val scrollState = rememberScrollState()
     var showPlaylistPicker by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(BackgroundTop, Ink)))
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 22.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .pointerInput(onCollapse, collapseDragThreshold) {
+                var downwardDrag = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { downwardDrag = 0f },
+                    onVerticalDrag = { _, dragAmount ->
+                        if (dragAmount > 0f) downwardDrag += dragAmount
+                    },
+                    onDragEnd = {
+                        if (downwardDrag >= collapseDragThreshold) onCollapse()
+                    },
+                    onDragCancel = { downwardDrag = 0f },
+                )
+            },
     ) {
-        Row(
+        val compactLayout = maxHeight < 700.dp
+        val turntableSize = when {
+            maxHeight >= 840.dp -> 340.dp
+            maxHeight >= 760.dp -> 300.dp
+            maxHeight >= 700.dp -> 264.dp
+            else -> 230.dp
+        }
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 46.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .fillMaxSize()
+                .then(if (compactLayout) Modifier.verticalScroll(scrollState) else Modifier)
+                .padding(horizontal = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Top,
         ) {
-            IconButton(onClick = onCollapse) {
-                Icon(Icons.Rounded.ExpandMore, contentDescription = "Collapse", tint = GoldDark)
-            }
-            Text(
-                "Turntable",
-                color = GoldDark,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing,
-                style = MaterialTheme.typography.labelSmall,
-            )
-            IconButton(onClick = { showPlaylistPicker = current != null }) {
-                Icon(Icons.Rounded.MoreHoriz, contentDescription = "More", tint = GoldDark)
-            }
-        }
-        Spacer(modifier = Modifier.height(32.dp))
-        Turntable(isPlaying = playback.isPlaying)
-        Spacer(modifier = Modifier.height(24.dp))
-        Text(current?.title ?: "Nothing playing", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            current?.let { "${it.artist} - ${it.album}" } ?: "Pick a song from your library",
-            color = GoldDark,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Spacer(modifier = Modifier.height(24.dp))
-        ProgressBar(playback = playback, onSeek = onSeek)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 12.dp)) {
-            IconButton(
-                onClick = { current?.let(onToggleLike) },
-                enabled = current != null,
-            ) {
-                Icon(
-                    if (isCurrentLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = if (isCurrentLiked) "Unlike" else "Like",
-                    tint = if (isCurrentLiked) Gold else GoldDark,
-                )
-            }
-            IconButton(
-                onClick = { showPlaylistPicker = current != null },
-                enabled = current != null,
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = "Add to playlist", tint = GoldDark)
-            }
-            IconButton(
-                onClick = { showQueue = playback.queue.isNotEmpty() },
-                enabled = playback.queue.isNotEmpty(),
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = "Queue", tint = GoldDark)
-            }
-        }
-        Spacer(modifier = Modifier.height(28.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            IconButton(onClick = onShuffle) {
-                Icon(
-                    Icons.Rounded.Shuffle,
-                    contentDescription = "Shuffle",
-                    tint = if (playback.shuffle) Gold else MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            IconButton(onClick = onPrevious) {
-                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = MaterialTheme.colorScheme.onSurface)
-            }
-            Box(
+            Row(
                 modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Brush.verticalGradient(listOf(Gold, GoldDark)))
-                    .padding(18.dp),
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth()
+                    .padding(top = 46.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                IconButton(onClick = onPlayPause) {
+                IconButton(onClick = onCollapse) {
+                    Icon(Icons.Rounded.ExpandMore, contentDescription = "Collapse", tint = GoldDark)
+                }
+                Text(
+                    "Turntable",
+                    color = GoldDark,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                IconButton(
+                    onClick = { showPlaylistPicker = true },
+                    enabled = current != null,
+                ) {
                     Icon(
-                        if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (playback.isPlaying) "Pause" else "Play",
-                        tint = Ink,
+                        Icons.AutoMirrored.Rounded.PlaylistAdd,
+                        contentDescription = "Add to playlist",
+                        tint = if (current == null) Dim else GoldDark,
                     )
                 }
             }
-            IconButton(onClick = onNext) {
-                Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = MaterialTheme.colorScheme.onSurface)
-            }
-            IconButton(onClick = onRepeat) {
-                Icon(
-                    Icons.Rounded.Repeat,
-                    contentDescription = "Repeat",
-                    tint = if (playback.repeat != RepeatMode.OFF) Gold else MaterialTheme.colorScheme.onSurface,
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Spacer(modifier = Modifier.height(if (compactLayout) 14.dp else 6.dp))
+                Turntable(
+                    isPlaying = playback.isPlaying,
+                    reduceMotion = reduceMotion,
+                    artworkUri = current?.artworkUri,
+                    color = current?.color,
+                    size = turntableSize,
                 )
             }
+            if (compactLayout) {
+                Spacer(modifier = Modifier.height(12.dp))
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(current?.title ?: "Nothing playing", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    current?.let { "${it.artist} - ${it.album}" } ?: "Pick a song from your library",
+                    color = GoldDark,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(modifier = Modifier.height(if (compactLayout) 14.dp else 10.dp))
+                ProgressBar(playback = playback, onSeek = onSeek)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    IconButton(
+                        onClick = { current?.let(onToggleLike) },
+                        enabled = current != null,
+                    ) {
+                        Icon(
+                            if (isCurrentLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = if (isCurrentLiked) "Unlike" else "Like",
+                            tint = if (isCurrentLiked) Gold else GoldDark,
+                        )
+                    }
+                    IconButton(
+                        onClick = { showPlaylistPicker = true },
+                        enabled = current != null,
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = "Add to playlist", tint = GoldDark)
+                    }
+                    IconButton(
+                        onClick = { showQueue = playback.queue.isNotEmpty() },
+                        enabled = playback.queue.isNotEmpty(),
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = "Queue", tint = GoldDark)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(if (compactLayout) 12.dp else 2.dp))
+
+            TransportControls(
+                playback = playback,
+                transportEnabled = transportEnabled,
+                onShuffle = onShuffle,
+                onPrevious = onPrevious,
+                onPlayPause = onPlayPause,
+                onNext = onNext,
+                onRepeat = onRepeat,
+                modifier = Modifier.padding(
+                    bottom = if (compactLayout) 20.dp else 16.dp,
+                ),
+            )
         }
-        Spacer(modifier = Modifier.height(24.dp))
     }
     if (showPlaylistPicker && current != null) {
         AddToPlaylistDialog(
@@ -220,6 +261,76 @@ fun NowPlayingScreen(
 }
 
 @Composable
+private fun TransportControls(
+    playback: PlaybackState,
+    transportEnabled: Boolean,
+    onShuffle: () -> Unit,
+    onPrevious: () -> Unit,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onRepeat: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        IconButton(onClick = onShuffle, enabled = transportEnabled) {
+            Icon(
+                Icons.Rounded.Shuffle,
+                contentDescription = shuffleContentDescription(playback.shuffle),
+                tint = if (!transportEnabled) Dim else if (playback.shuffle) Gold else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        IconButton(onClick = onPrevious, enabled = transportEnabled) {
+            Icon(
+                Icons.Rounded.SkipPrevious,
+                contentDescription = "Previous",
+                tint = if (transportEnabled) MaterialTheme.colorScheme.onSurface else Dim,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(
+                    Brush.verticalGradient(
+                        if (transportEnabled) {
+                            listOf(Gold, GoldDark)
+                        } else {
+                            listOf(Dim.copy(alpha = 0.45f), Dim.copy(alpha = 0.25f))
+                        },
+                    ),
+                )
+                .padding(18.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            IconButton(onClick = onPlayPause, enabled = transportEnabled) {
+                Icon(
+                    if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (playback.isPlaying) "Pause" else "Play",
+                    tint = if (transportEnabled) Ink else Dim,
+                )
+            }
+        }
+        IconButton(onClick = onNext, enabled = transportEnabled) {
+            Icon(
+                Icons.Rounded.SkipNext,
+                contentDescription = "Next",
+                tint = if (transportEnabled) MaterialTheme.colorScheme.onSurface else Dim,
+            )
+        }
+        IconButton(onClick = onRepeat, enabled = transportEnabled) {
+            Icon(
+                if (playback.repeat == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                contentDescription = repeatContentDescription(playback.repeat),
+                tint = if (!transportEnabled) Dim else if (playback.repeat != RepeatMode.OFF) Gold else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
 private fun AddToPlaylistDialog(
     playlists: List<Playlist>,
     track: Track,
@@ -230,16 +341,16 @@ private fun AddToPlaylistDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add to playlist") },
         text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState()),
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 360.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 if (playlists.isEmpty()) {
-                    Text("Create a playlist first, then add this track.", color = GoldDark)
+                    item {
+                        Text("Create a playlist first, then add this track.", color = GoldDark)
+                    }
                 } else {
-                    playlists.forEach { playlist ->
+                    items(playlists, key = { it.id }) { playlist ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -248,7 +359,7 @@ private fun AddToPlaylistDialog(
                         ) {
                             NavRow(
                                 title = playlist.name,
-                                subtitle = "${playlist.count} songs",
+                                subtitle = countLabel(playlist.count, "song"),
                                 color = playlist.color,
                             )
                             IconButton(onClick = { onAdd(playlist, track) }) {
@@ -282,13 +393,11 @@ private fun QueueDialog(
         onDismissRequest = onDismiss,
         title = { Text("Queue") },
         text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 420.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                playback.queue.forEachIndexed { index, track ->
+                itemsIndexed(playback.queue, key = { index, track -> "${track.id}-$index" }) { index, track ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TrackRow(
                             modifier = Modifier.weight(1f),
@@ -298,7 +407,7 @@ private fun QueueDialog(
                             duration = track.duration,
                             color = track.color,
                             artworkUri = track.artworkUri,
-                            playing = index == playback.index,
+                            playing = queueItemPlaying(playback, index, track),
                             onClick = { onPlayIndex(index) },
                         )
                         IconButton(onClick = { onMoveIndex(index, -1) }, enabled = index > 0) {
@@ -327,7 +436,7 @@ private fun QueueDialog(
 
 @Composable
 private fun ProgressBar(playback: PlaybackState, onSeek: (Long) -> Unit) {
-    val fraction = if (playback.durationMs <= 0L) 0f else (playback.positionMs.toFloat() / playback.durationMs).coerceIn(0f, 1f)
+    val fraction = playbackProgressFraction(playback.positionMs, playback.durationMs)
     Column(modifier = Modifier.fillMaxWidth()) {
         Slider(
             value = fraction,
@@ -346,15 +455,49 @@ private fun ProgressBar(playback: PlaybackState, onSeek: (Long) -> Unit) {
                 .height(20.dp),
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(playback.positionMs.formatTime(), color = GoldDark, style = MaterialTheme.typography.bodySmall)
-            Text("-${(playback.durationMs - playback.positionMs).coerceAtLeast(0).formatTime()}", color = GoldDark, style = MaterialTheme.typography.bodySmall)
+            Text(
+                formatPlaybackTime(elapsedPlaybackTime(playback.positionMs, playback.durationMs)),
+                color = GoldDark,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text(
+                "-${formatPlaybackTime(remainingPlaybackTime(playback.positionMs, playback.durationMs))}",
+                color = GoldDark,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
     }
 }
 
-private fun Long.formatTime(): String {
-    val totalSeconds = this / 1000
+internal fun elapsedPlaybackTime(positionMs: Long, durationMs: Long): Long {
+    return if (durationMs > 0L) positionMs.coerceIn(0L, durationMs) else positionMs.coerceAtLeast(0L)
+}
+
+internal fun remainingPlaybackTime(positionMs: Long, durationMs: Long): Long {
+    return if (durationMs <= 0L) 0L else (durationMs - positionMs).coerceIn(0L, durationMs)
+}
+
+internal fun formatPlaybackTime(ms: Long): String {
+    val totalSeconds = ms.coerceAtLeast(0L) / 1000
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60
     return "$minutes:${seconds.toString().padStart(2, '0')}"
+}
+
+internal fun shuffleContentDescription(enabled: Boolean): String {
+    return if (enabled) "Shuffle on" else "Shuffle off"
+}
+
+internal fun repeatContentDescription(repeat: RepeatMode): String {
+    return when (repeat) {
+        RepeatMode.OFF -> "Repeat off"
+        RepeatMode.ALL -> "Repeat all"
+        RepeatMode.ONE -> "Repeat one"
+    }
+}
+
+internal fun queueItemPlaying(playback: PlaybackState, index: Int, track: Track): Boolean {
+    return index == playback.index &&
+        playback.current?.id == track.id &&
+        playback.queue.getOrNull(index)?.id == track.id
 }

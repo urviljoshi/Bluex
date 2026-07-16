@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,8 +35,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.bluex.data.model.CoverColor
 import com.bluex.data.model.Playlist
 import com.bluex.data.model.Track
+import com.bluex.ui.components.CoverArt
 import com.bluex.ui.components.TrackActionsDialog
 import com.bluex.ui.components.TrackRow
 import com.bluex.ui.theme.Dim
@@ -50,6 +53,7 @@ fun PlaylistDetailScreen(
     tracks: List<Track>,
     playlists: List<Playlist>,
     likedTrackIds: Set<String>,
+    currentTrackId: String?,
     onBack: () -> Unit,
     onPlayAll: () -> Unit,
     onShuffle: () -> Unit,
@@ -64,7 +68,7 @@ fun PlaylistDetailScreen(
     onMoveTrack: (Track, Int) -> Unit,
 ) {
     val title = if (isLikedSongs) "Liked Songs" else playlist?.name ?: "Playlist"
-    val subtitle = "${tracks.size} songs"
+    val subtitle = countLabel(tracks.size, "song")
     var actionTrack by remember { mutableStateOf<Track?>(null) }
 
     LazyColumn(
@@ -86,8 +90,19 @@ fun PlaylistDetailScreen(
             }
         }
         item {
-            Text(title, style = MaterialTheme.typography.headlineSmall)
-            Text(subtitle, color = Dim, style = MaterialTheme.typography.bodyMedium)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                CoverArt(
+                    color = playlist?.color ?: CoverColor.Gold,
+                    modifier = Modifier.size(132.dp),
+                    radius = 12.dp,
+                )
+                Text(
+                    text = title,
+                    modifier = Modifier.padding(top = 16.dp),
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+                Text(subtitle, color = Dim, style = MaterialTheme.typography.bodyMedium)
+            }
         }
         item {
             Row(
@@ -140,6 +155,7 @@ fun PlaylistDetailScreen(
                         duration = track.duration,
                         color = track.color,
                         artworkUri = track.artworkUri,
+                        playing = track.id == currentTrackId,
                         liked = track.id in likedTrackIds,
                         onClick = { onPlayTrack(index) },
                         onLongClick = { actionTrack = track },
@@ -172,6 +188,12 @@ fun PlaylistDetailScreen(
             onGoToAlbum = onGoToAlbum,
             onGoToArtist = onGoToArtist,
             onToggleLike = onToggleLike,
+            onRemoveFromCollection = onRemoveTrack,
+            removeFromCollectionLabel = if (isLikedSongs) {
+                "Remove from Liked Songs"
+            } else {
+                "Remove from playlist"
+            },
         )
     }
 }
