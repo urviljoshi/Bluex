@@ -58,7 +58,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewWrapper
 import androidx.compose.ui.unit.dp
 import com.bluex.data.model.PlaybackState
 import com.bluex.data.model.Playlist
@@ -75,7 +78,6 @@ import com.bluex.ui.theme.Gold
 import com.bluex.ui.theme.GoldDark
 import com.bluex.ui.theme.Ink
 
-@Preview
 @Composable
 fun NowPlayingScreen(
     playback: PlaybackState,
@@ -186,12 +188,7 @@ fun NowPlayingScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(current?.title ?: "Nothing playing", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    current?.let { "${it.artist} - ${it.album}" } ?: "Pick a song from your library",
-                    color = GoldDark,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                TrackMetadata(track = current)
                 Spacer(modifier = Modifier.height(if (compactLayout) 14.dp else 10.dp))
                 ProgressBar(playback = playback, onSeek = onSeek)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
@@ -257,6 +254,55 @@ fun NowPlayingScreen(
             onRemoveIndex = onRemoveQueueIndex,
             onMoveIndex = onMoveQueueIndex,
         )
+    }
+}
+
+@Composable
+private fun TrackMetadata(track: Track?) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = track?.title ?: "Nothing playing",
+            modifier = Modifier.fillMaxWidth(),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.headlineSmall,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        if (track == null) {
+            Text(
+                text = "Pick a song from your library",
+                modifier = Modifier.fillMaxWidth(),
+                color = GoldDark,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        } else {
+            Text(
+                text = track.artist,
+                modifier = Modifier.fillMaxWidth(),
+                color = GoldDark,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = track.album,
+                modifier = Modifier.fillMaxWidth(),
+                color = Dim,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
     }
 }
 
