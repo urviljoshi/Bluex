@@ -2,7 +2,6 @@ package com.bluex.data.db
 
 import androidx.room.Dao
 import androidx.room.Query
-import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 data class AlbumProjection(
@@ -35,7 +34,7 @@ data class GenreProjection(
 internal const val OBSERVE_GENRES_QUERY = """
         SELECT MIN(genre) AS genre, COUNT(*) AS songCount
         FROM tracks
-        WHERE genre IS NOT NULL AND genre != ''
+        WHERE missingSince IS NULL AND genre IS NOT NULL AND genre != ''
         GROUP BY genre COLLATE NOCASE
         ORDER BY genre COLLATE NOCASE
         """
@@ -44,6 +43,7 @@ internal const val OBSERVE_ALBUMS_QUERY = """
         SELECT MIN(album) AS album, NULLIF(MIN(albumArtist), '') AS albumArtist, MIN(artist) AS artist,
                MIN(year) AS year, COUNT(*) AS songCount, SUM(durationMs) AS durationMs, MIN(artworkUri) AS artworkUri
         FROM tracks
+        WHERE missingSince IS NULL
         GROUP BY album COLLATE NOCASE, COALESCE(NULLIF(albumArtist, ''), artist) COLLATE NOCASE
         ORDER BY album COLLATE NOCASE, COALESCE(NULLIF(albumArtist, ''), artist) COLLATE NOCASE
         """
@@ -55,6 +55,7 @@ internal const val OBSERVE_ARTISTS_QUERY = """
                    COALESCE(NULLIF(albumArtist, ''), artist) COLLATE NOCASE AS albumArtistKey,
                    COUNT(*) AS songCount, MIN(artworkUri) AS artworkUri
             FROM tracks
+            WHERE missingSince IS NULL
             GROUP BY artist COLLATE NOCASE, album COLLATE NOCASE, albumArtistKey
         )
         GROUP BY artist COLLATE NOCASE
@@ -65,9 +66,10 @@ internal const val SEARCH_ALBUMS_QUERY = """
         SELECT MIN(album) AS album, NULLIF(MIN(albumArtist), '') AS albumArtist, MIN(artist) AS artist,
                MIN(year) AS year, COUNT(*) AS songCount, SUM(durationMs) AS durationMs, MIN(artworkUri) AS artworkUri
         FROM tracks
-        WHERE album LIKE :pattern ESCAPE '\'
+        WHERE missingSince IS NULL
+          AND (album LIKE :pattern ESCAPE '\'
            OR artist LIKE :pattern ESCAPE '\'
-           OR albumArtist LIKE :pattern ESCAPE '\'
+           OR albumArtist LIKE :pattern ESCAPE '\')
         GROUP BY album COLLATE NOCASE, COALESCE(NULLIF(albumArtist, ''), artist) COLLATE NOCASE
         ORDER BY album COLLATE NOCASE, COALESCE(NULLIF(albumArtist, ''), artist) COLLATE NOCASE
         LIMIT 20
@@ -80,7 +82,7 @@ internal const val SEARCH_ARTISTS_QUERY = """
                    COALESCE(NULLIF(albumArtist, ''), artist) COLLATE NOCASE AS albumArtistKey,
                    COUNT(*) AS songCount, MIN(artworkUri) AS artworkUri
             FROM tracks
-            WHERE artist LIKE :pattern ESCAPE '\'
+            WHERE missingSince IS NULL AND artist LIKE :pattern ESCAPE '\'
             GROUP BY artist COLLATE NOCASE, album COLLATE NOCASE, albumArtistKey
         )
         GROUP BY artist COLLATE NOCASE
@@ -90,7 +92,8 @@ internal const val SEARCH_ARTISTS_QUERY = """
 
 internal const val OBSERVE_ALBUM_TRACKS_QUERY = """
         SELECT * FROM tracks
-        WHERE album COLLATE NOCASE = :album
+        WHERE missingSince IS NULL
+          AND album COLLATE NOCASE = :album
           AND COALESCE(NULLIF(albumArtist, ''), artist) COLLATE NOCASE = :albumArtist
         ORDER BY
             CASE WHEN discNo > 0 THEN discNo ELSE 1 END,
@@ -105,13 +108,11 @@ interface TrackDao {
     @Query(
         """
         SELECT * FROM tracks
+        WHERE missingSince IS NULL
         ORDER BY title COLLATE NOCASE, artist COLLATE NOCASE, album COLLATE NOCASE, id ASC
         """,
     )
     fun observeTracks(): Flow<List<TrackEntity>>
-
-    @Query("SELECT * FROM tracks WHERE id = :id")
-    suspend fun trackById(id: Long): TrackEntity?
 
     @Query(OBSERVE_ALBUM_TRACKS_QUERY)
     fun observeAlbumTracks(album: String, albumArtist: String): Flow<List<TrackEntity>>
@@ -126,6 +127,7 @@ interface TrackDao {
         """
         SELECT folderPath, COUNT(*) AS songCount
         FROM tracks
+        WHERE missingSince IS NULL
         GROUP BY folderPath
         ORDER BY folderPath COLLATE NOCASE
         """,
@@ -138,9 +140,10 @@ interface TrackDao {
     @Query(
         """
         SELECT * FROM tracks
-        WHERE title LIKE :pattern ESCAPE '\'
+        WHERE missingSince IS NULL
+          AND (title LIKE :pattern ESCAPE '\'
            OR artist LIKE :pattern ESCAPE '\'
-           OR album LIKE :pattern ESCAPE '\'
+           OR album LIKE :pattern ESCAPE '\')
         ORDER BY title COLLATE NOCASE, artist COLLATE NOCASE, album COLLATE NOCASE, id ASC
         LIMIT 50
         """,
@@ -152,13 +155,4 @@ interface TrackDao {
 
     @Query(SEARCH_ARTISTS_QUERY)
     suspend fun searchArtists(pattern: String): List<ArtistProjection>
-
-    @Query("SELECT id FROM tracks")
-    suspend fun allIds(): List<Long>
-
-    @Upsert
-    suspend fun upsertAll(tracks: List<TrackEntity>)
-
-    @Query("DELETE FROM tracks WHERE id IN (:ids)")
-    suspend fun deleteIds(ids: List<Long>)
 }

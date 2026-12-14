@@ -1,10 +1,11 @@
 package com.bluex.data.source
 
+import android.content.ContentUris
 import android.net.Uri
+import android.provider.MediaStore
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import com.bluex.data.db.TrackDao
-import com.bluex.data.db.TrackEntity
 import com.bluex.data.db.toDomain
 import com.bluex.data.model.Album
 import com.bluex.data.model.Artist
@@ -53,26 +54,25 @@ class LocalSource @Inject constructor(
         )
     }
 
-    override suspend fun mediaItem(trackId: String): MediaItem {
-        val id = trackId.toLongOrNull()
-        val track = id?.let { trackDao.trackById(it) }
+    override fun mediaItem(track: Track): MediaItem {
         val metadata = mediaMetadataBuilder(track)
-            .setArtworkUri(track?.artworkUri?.let(Uri::parse))
+            .setArtworkUri(track.artworkUri?.let(Uri::parse))
             .build()
         return MediaItem.Builder()
-            .setMediaId(trackId)
-            .setUri(track?.uri ?: "")
+            .setMediaId(track.id)
+            .setUri(trackContentUri(track))
             .setMediaMetadata(metadata)
             .build()
     }
-
-    override suspend fun artworkUri(track: Track): Uri? {
-        val id = track.id.toLongOrNull() ?: return null
-        return trackDao.trackById(id)?.artworkUri?.let(Uri::parse)
-    }
 }
 
-internal fun mediaMetadataBuilder(track: TrackEntity?): MediaMetadata.Builder {
+private fun trackContentUri(track: Track): Uri {
+    if (track.uri.isNotBlank()) return Uri.parse(track.uri)
+    val id = track.id.toLongOrNull() ?: return Uri.EMPTY
+    return ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+}
+
+internal fun mediaMetadataBuilder(track: Track?): MediaMetadata.Builder {
     val title = mediaMetadataTextOrUnknown(track?.title, "Unknown title")
     val artist = mediaMetadataTextOrUnknown(track?.artist, "Unknown artist")
     val album = mediaMetadataTextOrUnknown(track?.album, "Unknown album")

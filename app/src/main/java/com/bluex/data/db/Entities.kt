@@ -23,6 +23,13 @@ data class TrackEntity(
     val dateAdded: Long,
     val size: Long,
     val source: String = "LOCAL",
+    /** Absolute file path from MediaStore; used to re-link likes/playlists when MediaStore re-indexes. */
+    val filePath: String = "",
+    /**
+     * Set when a scan no longer finds this file (SD card removed, MediaStore rebuilt, file deleted).
+     * Missing tracks are hidden but kept, so likes, playlists and history survive until the file returns.
+     */
+    val missingSince: Long? = null,
 )
 
 @Entity(tableName = "playlists")

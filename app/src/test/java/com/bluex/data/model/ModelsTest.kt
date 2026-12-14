@@ -175,6 +175,16 @@ class ModelsTest {
         assertEquals(0f, playbackProgressFraction(positionMs = 5_000, durationMs = 0))
     }
 
+    @Test
+    fun queueIndicesFollowShuffleOrderOnlyWhenItMatchesTheQueue() {
+        val queue = listOf("A", "B", "C").map { track(id = it, artist = "x", album = "y") }
+
+        assertEquals(listOf(0, 1, 2), PlaybackState(queue = queue).queueIndicesInPlayOrder())
+        assertEquals(listOf(2, 0, 1), PlaybackState(queue = queue, playOrder = listOf(2, 0, 1)).queueIndicesInPlayOrder())
+        assertEquals(listOf(0, 1, 2), PlaybackState(queue = queue, playOrder = listOf(2, 0)).queueIndicesInPlayOrder())
+        assertEquals(listOf(0, 1, 2), PlaybackState(queue = queue, playOrder = listOf(1, 1, 0)).queueIndicesInPlayOrder())
+    }
+
     private fun album(title: String, artist: String) = Album(
         id = "$title|$artist",
         title = title,

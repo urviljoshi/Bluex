@@ -17,6 +17,15 @@ android {
         versionName = "0.1.0"
     }
 
+    buildTypes {
+        release {
+            // Shrinks and optimizes release builds. Hilt, Room, Media3 and Coil ship their own keep rules.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+
     buildFeatures {
         compose = true
     }
@@ -31,6 +40,11 @@ android {
             jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         }
     }
+}
+
+ksp {
+    // Exported Room schemas are committed so migrations can be reviewed and tested.
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {

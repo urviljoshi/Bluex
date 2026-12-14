@@ -1,6 +1,5 @@
 package com.bluex.data.source
 
-import android.net.Uri
 import androidx.media3.common.MediaItem
 import com.bluex.data.model.Album
 import com.bluex.data.model.Artist
@@ -19,6 +18,6 @@ interface MusicSource {
     fun albums(): Flow<List<Album>>
     fun artists(): Flow<List<Artist>>
     suspend fun search(query: String): SearchResult
-    suspend fun mediaItem(trackId: String): MediaItem
-    suspend fun artworkUri(track: Track): Uri?
+    /** Builds a playable item from an already-loaded track; must not touch the database. */
+    fun mediaItem(track: Track): MediaItem
 }

@@ -39,7 +39,7 @@ Interactive mockups are the visual source of truth (see `design/` folder):
 | DI | **Hilt** |
 | Async | **Coroutines + Flow** |
 | Images / album art | **Coil** (`coil-compose`) |
-| Nav | **Navigation-Compose** |
+| Nav | Small in-app back stack (`AppNavigator` in `ui/BluexApp.kt`) with `BackHandler` + saveable state per screen |
 | Min / target SDK | minSdk 26, target latest stable |
 
 > Use **Media3**, not the deprecated `com.google.android.exoplayer2`.
@@ -61,8 +61,7 @@ interface MusicSource {
     fun albums(): Flow<List<Album>>
     fun artists(): Flow<List<Artist>>
     suspend fun search(query: String): SearchResult
-    suspend fun mediaItem(trackId: String): MediaItem   // ExoPlayer item: local Uri or https
-    suspend fun artworkUri(track: Track): Uri?
+    fun mediaItem(track: Track): MediaItem   // ExoPlayer item: local Uri or https; no DB lookup
 }
 ```
 

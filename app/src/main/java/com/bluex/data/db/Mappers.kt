@@ -24,6 +24,7 @@ fun TrackEntity.toDomain(): Track {
         folderPath = folderPath,
         albumArtist = albumArtist,
         genre = genre,
+        uri = uri,
     )
 }
 

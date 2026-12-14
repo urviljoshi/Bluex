@@ -14,6 +14,7 @@ interface LikedDao {
         """
         SELECT tracks.* FROM tracks
         INNER JOIN liked ON tracks.id = liked.trackId
+        WHERE tracks.missingSince IS NULL
         ORDER BY liked.likedAt DESC, tracks.id ASC
         """,
     )
@@ -22,7 +23,7 @@ interface LikedDao {
     @Query("SELECT trackId FROM liked")
     fun observeLikedIds(): Flow<List<Long>>
 
-    @Query("SELECT COUNT(*) FROM liked")
+    @Query("SELECT COUNT(*) FROM liked INNER JOIN tracks ON tracks.id = liked.trackId WHERE tracks.missingSince IS NULL")
     fun observeLikedCount(): Flow<Int>
 
     @Upsert

@@ -15,6 +15,8 @@ data class Track(
     val albumArtist: String? = null,
     val artworkUri: String? = null,
     val genre: String? = null,
+    /** Playable content URI. Lets the player build media items without a database lookup. */
+    val uri: String = "",
 )
 
 data class Album(

@@ -20,6 +20,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -79,6 +82,9 @@ class BluexViewModel @Inject constructor(
         val likedSongs: Boolean,
     )
     private var mediaObserverJob: Job? = null
+
+    /** One-off messages for a snackbar, such as a skipped unplayable file. */
+    val messages: Flow<String> = playbackRepository.messages
 
     private data class LibrarySnapshot(
         val tracks: List<Track>,
@@ -237,13 +243,14 @@ class BluexViewModel @Inject constructor(
         }
     }
 
+    @OptIn(FlowPreview::class)
     private fun observeMediaChanges() {
         if (!shouldStartMediaObserver(mediaObserverJob?.isActive == true)) return
         mediaObserverJob = viewModelScope.launch {
-            libraryRepository.audioChanges.collect {
-                delay(1_000)
-                rescan()
-            }
+            // Copying an album fires one MediaStore change per file; scan once it settles.
+            libraryRepository.audioChanges
+                .debounce(MEDIA_CHANGE_DEBOUNCE_MS)
+                .collect { rescan() }
         }
     }
 
@@ -478,6 +485,8 @@ class BluexViewModel @Inject constructor(
         }
     }
 
+    fun playQueueIndex(index: Int) = playbackRepository.skipToQueueIndex(index)
+
     fun removeQueueItem(index: Int) {
         viewModelScope.launch {
             playbackRepository.removeQueueItem(index)
@@ -498,6 +507,8 @@ class BluexViewModel @Inject constructor(
         }
     }
 }
+
+private const val MEDIA_CHANGE_DEBOUNCE_MS = 2_000L
 
 internal fun shouldStartScan(hasAudioPermission: Boolean, isScanning: Boolean, scanJobActive: Boolean): Boolean {
     return hasAudioPermission && !isScanning && !scanJobActive

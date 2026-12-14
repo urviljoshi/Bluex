@@ -14,8 +14,8 @@ import androidx.room.RoomDatabase
         SavedQueueItemEntity::class,
         SavedQueueStateEntity::class,
     ],
-    version = 4,
-    exportSchema = false,
+    version = 5,
+    exportSchema = true,
 )
 abstract class BluexDatabase : RoomDatabase() {
     abstract fun trackDao(): TrackDao
@@ -24,4 +24,5 @@ abstract class BluexDatabase : RoomDatabase() {
     abstract fun likedDao(): LikedDao
     abstract fun searchHistoryDao(): SearchHistoryDao
     abstract fun savedQueueDao(): SavedQueueDao
+    abstract fun librarySyncDao(): LibrarySyncDao
 }
