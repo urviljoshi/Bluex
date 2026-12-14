@@ -17,8 +17,23 @@ android {
         versionName = "0.1.0"
     }
 
+    // Release signing reads BLUEX_* properties from ~/.gradle/gradle.properties, so the key
+    // never lives in the repo. Without them, release builds are produced unsigned.
+    val releaseStoreFile = providers.gradleProperty("BLUEX_STORE_FILE").orNull
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = providers.gradleProperty("BLUEX_STORE_PASSWORD").get()
+                keyAlias = providers.gradleProperty("BLUEX_KEY_ALIAS").get()
+                keyPassword = providers.gradleProperty("BLUEX_KEY_PASSWORD").get()
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             // Shrinks and optimizes release builds. Hilt, Room, Media3 and Coil ship their own keep rules.
             isMinifyEnabled = true
             isShrinkResources = true
