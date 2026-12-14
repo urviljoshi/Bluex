@@ -11,9 +11,12 @@ The app is currently focused on local-first playback. There are no accounts, sub
 - Room-backed library index
 - Albums, artists, folders, genres, playlists, and liked songs
 - Search across library content
-- Queue management
+- Queue management in a bottom sheet that shows the real play order when shuffled
 - Background playback with a MediaSession service
-- Mini player, full Now Playing screen, shuffle, repeat, seek, next/previous
+- Mini player (swipe to skip), full Now Playing screen, shuffle, repeat, seek, next/previous
+- System back navigation through detail screens, with scroll and tab state kept per screen
+- Likes, playlists and history survive unmounted SD cards and MediaStore re-indexing
+  (missing files are hidden, not deleted, and re-linked by path when they return)
 - Reduce-motion setting for player visuals
 
 ## Tech Stack

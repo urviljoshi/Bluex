@@ -8,6 +8,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import com.bluex.ui.theme.Cream
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -53,66 +58,96 @@ fun MiniPlayer(
     onOpenNowPlaying: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
+    onPrevious: () -> Unit = {},
 ) {
     val current = playback.current ?: return
     val transportEnabled = playbackTransportEnabled(playback)
-    Row(
-        modifier = Modifier
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onOpenNowPlaying)
-            .background(Surface)
-            .border(1.dp, Line, RoundedCornerShape(14.dp))
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        CoverArt(color = current.color, artworkUri = current.artworkUri, modifier = Modifier.size(40.dp), radius = 8.dp)
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = current.title,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(text = current.artist, color = Dim, style = MaterialTheme.typography.bodySmall)
-        }
-        Icon(
-            imageVector = Icons.Rounded.SkipNext,
-            contentDescription = "Next",
-            tint = if (transportEnabled) Dim else Dim.copy(alpha = 0.5f),
-            modifier = Modifier.clickable(enabled = transportEnabled, onClick = onNext),
-        )
-        Box(
+    val swipeThreshold = with(LocalDensity.current) { 72.dp.toPx() }
+    val shape = RoundedCornerShape(14.dp)
+    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Row(
             modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .clickable(enabled = transportEnabled, onClick = onPlayPause)
-                .background(if (transportEnabled) Gold else Dim.copy(alpha = 0.35f)),
-            contentAlignment = Alignment.Center,
+                .fillMaxWidth()
+                .clip(shape)
+                .background(Surface)
+                .border(1.dp, Line, shape)
+                .clickable(onClickLabel = "Open player", onClick = onOpenNowPlaying)
+                // Swipe left for next, right for previous.
+                .pointerInput(transportEnabled, swipeThreshold) {
+                    if (!transportEnabled) return@pointerInput
+                    var dragged = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragged = 0f },
+                        onHorizontalDrag = { _, amount -> dragged += amount },
+                        onDragEnd = {
+                            when {
+                                dragged <= -swipeThreshold -> onNext()
+                                dragged >= swipeThreshold -> onPrevious()
+                            }
+                        },
+                    )
+                }
+                .padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(
-                imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = if (playback.isPlaying) "Pause" else "Play",
-                tint = if (transportEnabled) Ink else Dim,
-                modifier = Modifier.size(18.dp),
+            CoverArt(color = current.color, artworkUri = current.artworkUri, modifier = Modifier.size(40.dp), radius = 8.dp)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = current.title,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = current.artist,
+                    color = Dim,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            IconButton(onClick = onPlayPause, enabled = transportEnabled) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(if (transportEnabled) Gold else Dim.copy(alpha = 0.35f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (playback.isPlaying) "Pause" else "Play",
+                        tint = if (transportEnabled) Ink else Dim,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            IconButton(onClick = onNext, enabled = transportEnabled) {
+                Icon(
+                    imageVector = Icons.Rounded.SkipNext,
+                    contentDescription = "Next",
+                    tint = if (transportEnabled) Cream else Dim.copy(alpha = 0.5f),
+                )
+            }
+        }
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp)
+                .height(2.dp),
+        ) {
+            val y = size.height / 2
+            drawLine(color = Line, start = Offset(0f, y), end = Offset(size.width, y), strokeWidth = size.height)
+            drawLine(
+                color = Gold,
+                start = Offset(0f, y),
+                end = Offset(size.width * playbackProgressFraction(playback.positionMs, playback.durationMs), y),
+                strokeWidth = size.height,
+                cap = StrokeCap.Round,
             )
         }
-    }
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .padding(horizontal = 12.dp),
-    ) {
-        drawLine(
-            color = Gold,
-            start = Offset.Zero,
-            end = Offset(size.width * playbackProgressFraction(playback.positionMs, playback.durationMs), 0f),
-            strokeWidth = 3.dp.toPx(),
-            cap = StrokeCap.Round,
-        )
     }
 }
 

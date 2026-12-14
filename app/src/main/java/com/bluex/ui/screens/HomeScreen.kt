@@ -2,7 +2,6 @@ package com.bluex.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,10 +13,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -48,6 +56,7 @@ import com.bluex.ui.theme.Ink
 fun HomeScreen(
     albums: List<Album>,
     recentlyPlayed: List<Track>,
+    recentlyAdded: List<Track>,
     isScanning: Boolean,
     scanProgressCount: Int?,
     lastScanCount: Int?,
@@ -56,16 +65,19 @@ fun HomeScreen(
     onSearch: () -> Unit,
     onSettings: () -> Unit,
     onAlbum: (Album) -> Unit,
+    onShuffleAll: () -> Unit,
 ) {
-    val recentAlbums = recentAlbums(recentlyPlayed, albums)
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(BackgroundTop, Ink)))
-            .padding(horizontal = 20.dp),
-    ) {
-        AppHeader(title = "Bluex", onSearch = onSearch, onSettings = onSettings)
-        if (albums.isEmpty()) {
+    val recentAlbums = remember(recentlyPlayed, albums) { recentAlbums(recentlyPlayed, albums) }
+    val newAlbums = remember(recentlyAdded, albums) { recentlyAddedAlbums(recentlyAdded, albums) }
+    val songCount = recentlyAdded.size
+    if (albums.isEmpty()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(listOf(BackgroundTop, Ink)))
+                .padding(horizontal = 20.dp),
+        ) {
+            AppHeader(title = "Bluex", onSearch = onSearch, onSettings = onSettings)
             LibraryEmptyState(
                 isScanning = isScanning,
                 scanProgressCount = scanProgressCount,
@@ -74,29 +86,62 @@ fun HomeScreen(
                 onRescan = onRescan,
                 modifier = Modifier.weight(1f),
             )
-            return@Column
         }
-        if (recentAlbums.isNotEmpty()) {
-            SectionLabel("Recently played", small = true)
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                recentAlbums.forEach { album ->
-                    AlbumRailCard(album = album, onClick = { onAlbum(album) })
+        return
+    }
+    // One scrolling grid so the header and rails scroll away with the albums.
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(BackgroundTop, Ink))),
+    ) {
+        item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+            Column {
+                AppHeader(title = "Bluex", onSearch = onSearch, onSettings = onSettings)
+                if (songCount > 0) {
+                    Button(
+                        onClick = onShuffleAll,
+                        shape = RoundedCornerShape(100.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink),
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                    ) {
+                        Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Shuffle all · ${countLabel(songCount, "song")}", fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
-        SectionLabel("Your albums")
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            items(albums) { album ->
-                AlbumGridCell(album = album, onClick = { onAlbum(album) })
+        if (recentAlbums.isNotEmpty()) {
+            item(key = "recent", span = { GridItemSpan(maxLineSpan) }) {
+                AlbumRail(label = "Recently played", albums = recentAlbums, onAlbum = onAlbum)
+            }
+        }
+        if (newAlbums.isNotEmpty()) {
+            item(key = "new", span = { GridItemSpan(maxLineSpan) }) {
+                AlbumRail(label = "Recently added", albums = newAlbums, onAlbum = onAlbum)
+            }
+        }
+        item(key = "albums-label", span = { GridItemSpan(maxLineSpan) }) {
+            SectionLabel("Your albums")
+        }
+        items(albums, key = { it.id }) { album ->
+            AlbumGridCell(album = album, onClick = { onAlbum(album) })
+        }
+    }
+}
+
+@Composable
+private fun AlbumRail(label: String, albums: List<Album>, onAlbum: (Album) -> Unit) {
+    Column {
+        SectionLabel(label, small = true)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(albums, key = { it.id }) { album ->
+                AlbumRailCard(album = album, onClick = { onAlbum(album) })
             }
         }
     }
@@ -142,11 +187,22 @@ fun AppHeader(title: String, onSearch: (() -> Unit)? = null, onSettings: (() -> 
 @Composable
 fun SectionLabel(text: String, small: Boolean = false) {
     Text(
-        text = text,
+        text = if (small) text.uppercase() else text,
         modifier = Modifier.padding(top = if (small) 4.dp else 18.dp, bottom = 10.dp),
         color = if (small) Dim else MaterialTheme.colorScheme.onBackground,
         style = if (small) MaterialTheme.typography.labelSmall else MaterialTheme.typography.headlineSmall,
     )
+}
+
+/** Albums of the newest files, newest first. */
+internal fun recentlyAddedAlbums(tracks: List<Track>, albums: List<Album>, limit: Int = 10): List<Album> {
+    return tracks
+        .sortedByDescending { it.dateAdded }
+        .asSequence()
+        .mapNotNull { track -> albums.firstOrNull { album -> track.matchesAlbum(album) } }
+        .distinctBy { it.id }
+        .take(limit)
+        .toList()
 }
 
 internal fun recentAlbums(recentlyPlayed: List<Track>, albums: List<Album>): List<Album> {
