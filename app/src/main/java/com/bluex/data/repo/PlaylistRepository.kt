@@ -5,6 +5,8 @@ import com.bluex.data.db.PlaylistEntity
 import com.bluex.data.db.PlaylistTrackCrossRef
 import com.bluex.data.db.LikedDao
 import com.bluex.data.db.LikedEntity
+import com.bluex.data.db.NoTransactionRunner
+import com.bluex.data.db.TransactionRunner
 import com.bluex.data.db.toDomain
 import com.bluex.data.model.Playlist
 import com.bluex.data.model.Track
@@ -17,7 +19,12 @@ import kotlinx.coroutines.flow.map
 class PlaylistRepository @Inject constructor(
     private val playlistDao: PlaylistDao,
     private val likedDao: LikedDao,
+    private val transaction: TransactionRunner,
 ) {
+    /** For tests: runs without a database transaction. */
+    internal constructor(playlistDao: PlaylistDao, likedDao: LikedDao) :
+        this(playlistDao, likedDao, NoTransactionRunner)
+
     val playlists: Flow<List<Playlist>> = playlistDao.observePlaylists()
         .map { rows -> rows.map { it.toDomain() } }
     val likedTrackIds: Flow<Set<String>> = likedDao.observeLikedIds()
@@ -59,10 +66,12 @@ class PlaylistRepository @Inject constructor(
 
     suspend fun toggleLike(track: Track) {
         val trackId = track.id.toLongOrNull() ?: return
-        if (likedDao.isLiked(trackId)) {
-            likedDao.delete(trackId)
-        } else {
-            likedDao.upsert(LikedEntity(trackId, System.currentTimeMillis()))
+        transaction {
+            if (likedDao.isLiked(trackId)) {
+                likedDao.delete(trackId)
+            } else {
+                likedDao.upsert(LikedEntity(trackId, System.currentTimeMillis()))
+            }
         }
     }
 
@@ -74,46 +83,52 @@ class PlaylistRepository @Inject constructor(
     suspend fun addTrackToPlaylist(playlist: Playlist, track: Track) {
         val playlistId = playlist.id.toLongOrNull() ?: return
         val trackId = track.id.toLongOrNull() ?: return
-        if (playlistDao.containsTrack(playlistId, trackId)) return
-        if (playlistDao.maxPosition(playlistId) == Int.MAX_VALUE) {
-            compactPositions(playlistId)
+        transaction {
+            if (playlistDao.containsTrack(playlistId, trackId)) return@transaction
+            if (playlistDao.maxPosition(playlistId) == Int.MAX_VALUE) {
+                compactPositions(playlistId)
+            }
+            playlistDao.upsertCrossRef(
+                PlaylistTrackCrossRef(
+                    playlistId = playlistId,
+                    trackId = trackId,
+                    position = nextPlaylistPosition(playlistDao.maxPosition(playlistId)),
+                ),
+            )
+            playlistDao.touch(playlistId, System.currentTimeMillis())
         }
-        playlistDao.upsertCrossRef(
-            PlaylistTrackCrossRef(
-                playlistId = playlistId,
-                trackId = trackId,
-                position = nextPlaylistPosition(playlistDao.maxPosition(playlistId)),
-            ),
-        )
-        playlistDao.touch(playlistId, System.currentTimeMillis())
     }
 
     suspend fun removeTrackFromPlaylist(playlist: Playlist, track: Track) {
         val playlistId = playlist.id.toLongOrNull() ?: return
         val trackId = track.id.toLongOrNull() ?: return
-        val removed = playlistDao.removeTrack(playlistId, trackId)
-        if (removed == 0) return
-        compactPositions(playlistId)
-        playlistDao.touch(playlistId, System.currentTimeMillis())
+        transaction {
+            val removed = playlistDao.removeTrack(playlistId, trackId)
+            if (removed == 0) return@transaction
+            compactPositions(playlistId)
+            playlistDao.touch(playlistId, System.currentTimeMillis())
+        }
     }
 
     suspend fun moveTrack(playlist: Playlist, track: Track, delta: Int) {
         val playlistId = playlist.id.toLongOrNull() ?: return
         val trackId = track.id.toLongOrNull() ?: return
-        val refs = playlistRefsInDisplayOrder(playlistDao.orderedRefs(playlistId))
-        val index = refs.indexOfFirst { it.trackId == trackId }
-        val targetIndex = movePlaylistTargetIndex(refs.size, index, delta) ?: return
-        val orderedRefs = if (playlistRefsNeedCompaction(refs)) {
-            compactPositions(playlistId)
-            playlistRefsInDisplayOrder(playlistDao.orderedRefs(playlistId))
-        } else {
-            refs
+        transaction {
+            val refs = playlistRefsInDisplayOrder(playlistDao.orderedRefs(playlistId))
+            val index = refs.indexOfFirst { it.trackId == trackId }
+            val targetIndex = movePlaylistTargetIndex(refs.size, index, delta) ?: return@transaction
+            val orderedRefs = if (playlistRefsNeedCompaction(refs)) {
+                compactPositions(playlistId)
+                playlistRefsInDisplayOrder(playlistDao.orderedRefs(playlistId))
+            } else {
+                refs
+            }
+            val current = orderedRefs[index]
+            val target = orderedRefs[targetIndex]
+            playlistDao.updatePosition(playlistId, current.trackId, target.position)
+            playlistDao.updatePosition(playlistId, target.trackId, current.position)
+            playlistDao.touch(playlistId, System.currentTimeMillis())
         }
-        val current = orderedRefs[index]
-        val target = orderedRefs[targetIndex]
-        playlistDao.updatePosition(playlistId, current.trackId, target.position)
-        playlistDao.updatePosition(playlistId, target.trackId, current.position)
-        playlistDao.touch(playlistId, System.currentTimeMillis())
     }
 
     private suspend fun compactPositions(playlistId: Long) {

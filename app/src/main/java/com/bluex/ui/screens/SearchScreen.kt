@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,7 +98,7 @@ fun SearchScreen(
     onGoToArtist: (Track) -> Unit,
     onToggleLike: (Track) -> Unit,
 ) {
-    var browseShortcut by remember { mutableStateOf<BrowseShortcut?>(null) }
+    var browseShortcut by rememberSaveable { mutableStateOf<BrowseShortcut?>(null) }
     var actionTrack by remember { mutableStateOf<Track?>(null) }
     val selectedShortcut = browseShortcut ?: BrowseShortcut.RecentlyAdded
     val recentlyAdded = remember(tracks) { recentlyAddedTracks(tracks) }

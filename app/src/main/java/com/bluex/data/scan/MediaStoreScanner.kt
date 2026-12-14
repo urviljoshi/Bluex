@@ -4,10 +4,11 @@ import android.annotation.SuppressLint
 import android.content.ContentUris
 import android.content.Context
 import android.database.ContentObserver
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
-import com.bluex.data.db.TrackDao
+import com.bluex.data.db.LibrarySyncDao
 import com.bluex.data.db.TrackEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.awaitClose
@@ -31,7 +32,7 @@ data class ParsedTrackNumber(
 @Singleton
 class MediaStoreScanner @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val trackDao: TrackDao,
+    private val librarySyncDao: LibrarySyncDao,
 ) {
     fun audioChanges(): Flow<Unit> = callbackFlow {
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -94,9 +95,8 @@ class MediaStoreScanner @Inject constructor(
                     durationMs = mediaNonNegativeLong(cursor.getLongOrDefault(MediaStore.Audio.Media.DURATION)),
                     year = mediaYearOrNull(cursor.getIntOrNull(MediaStore.Audio.Media.YEAR)),
                     genre = genresByAudioId[id],
-                    artworkUri = albumId
-                        .takeIf { it > 0L }
-                        ?.let { "content://media/external/audio/albumart/$it" },
+                    artworkUri = albumArtworkUri(albumId, Build.VERSION.SDK_INT),
+                    filePath = path,
                     folderPath = path.substringBeforeLast('/', missingDelimiterValue = ""),
                     dateAdded = mediaNonNegativeLong(cursor.getLongOrDefault(MediaStore.Audio.Media.DATE_ADDED)),
                     size = mediaNonNegativeLong(cursor.getLongOrDefault(MediaStore.Audio.Media.SIZE)),
@@ -107,10 +107,7 @@ class MediaStoreScanner @Inject constructor(
             }
         }
         onProgress(rows.size)
-        val scannedIds = rows.map { it.id }.toSet()
-        val staleIds = trackDao.allIds().filterNot { it in scannedIds }
-        if (rows.isNotEmpty()) trackDao.upsertAll(rows)
-        if (staleIds.isNotEmpty()) trackDao.deleteIds(staleIds)
+        librarySyncDao.applyScan(rows, now = System.currentTimeMillis())
         ScanResult(count = rows.size, completed = true)
     }
 
@@ -167,6 +164,20 @@ class MediaStoreScanner @Inject constructor(
     private fun android.database.Cursor.getStringOrNull(columnName: String): String? {
         val index = getColumnIndex(columnName)
         return if (index >= 0 && !isNull(index)) getString(index) else null
+    }
+}
+
+/**
+ * Album art URI for an album id. On Android 10+ the `audio/albums/<id>` form lets Coil ask
+ * MediaStore for a sized thumbnail (it reads embedded art too); the legacy `albumart` path
+ * is unreliable there but is the only one that serves images on older versions.
+ */
+internal fun albumArtworkUri(albumId: Long, sdkInt: Int): String? {
+    if (albumId <= 0L) return null
+    return if (sdkInt >= 29) {
+        "content://media/external/audio/albums/$albumId"
+    } else {
+        "content://media/external/audio/albumart/$albumId"
     }
 }
 

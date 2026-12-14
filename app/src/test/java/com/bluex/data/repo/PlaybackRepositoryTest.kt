@@ -202,6 +202,21 @@ class PlaybackRepositoryTest {
     }
 
     @Test
+    fun positionChangeSavesStateRowWithoutRewritingQueueItems() = runBlocking {
+        val controller = FakePlaybackController()
+        val savedQueueDao = FakeSavedQueueDao()
+        val repository = playbackRepository(controller, savedQueueDao)
+
+        repository.play(listOf(track("10"), track("20")))
+        repository.seekTo(42_000)
+        yield()
+
+        assertEquals(1, savedQueueDao.insertCalls)
+        assertEquals(42_000L, savedQueueDao.savedState?.positionMs)
+        assertEquals(2, savedQueueDao.savedItems.size)
+    }
+
+    @Test
     fun seekToClampsNegativePositionBeforeControllerAndPersistence() = runBlocking {
         val controller = FakePlaybackController(queue = listOf(track("10")))
         val savedQueueDao = FakeSavedQueueDao()
@@ -550,6 +565,8 @@ private class FakePlaybackController(
         )
     }
 
+    override fun skipToQueueIndex(index: Int) = Unit
+
     override fun removeQueueItem(index: Int) {
         val queue = state.value.queue.toMutableList()
         if (index in queue.indices) {
@@ -587,6 +604,7 @@ private class FakeSavedQueueDao(
     val savedItems = mutableListOf<SavedQueueItemEntity>()
     var savedState: SavedQueueStateEntity? = savedState
     var clearQueueCalled = false
+    var insertCalls = 0
 
     override suspend fun clearQueue() {
         clearQueueCalled = true
@@ -602,6 +620,7 @@ private class FakeSavedQueueDao(
             failNextInsert = false
             throw IllegalStateException("insert failed")
         }
+        insertCalls++
         savedItems += items
     }
 

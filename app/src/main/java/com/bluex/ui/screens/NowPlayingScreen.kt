@@ -1,6 +1,24 @@
 package com.bluex.ui.screens
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import coil3.compose.AsyncImage
+import com.bluex.data.model.queueIndicesInPlayOrder
+import com.bluex.ui.theme.GoldDeep
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -35,14 +53,13 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,7 +75,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bluex.data.model.PlaybackState
 import com.bluex.data.model.Playlist
@@ -75,7 +93,6 @@ import com.bluex.ui.theme.Gold
 import com.bluex.ui.theme.GoldDark
 import com.bluex.ui.theme.Ink
 
-@Preview
 @Composable
 fun NowPlayingScreen(
     playback: PlaybackState,
@@ -104,7 +121,7 @@ fun NowPlayingScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(BackgroundTop, Ink)))
+            .background(Ink)
             .pointerInput(onCollapse, collapseDragThreshold) {
                 var downwardDrag = 0f
                 detectVerticalDragGestures(
@@ -119,6 +136,7 @@ fun NowPlayingScreen(
                 )
             },
     ) {
+        ArtworkBackdrop(artworkUri = current?.artworkUri)
         val compactLayout = maxHeight < 700.dp
         val turntableSize = when {
             maxHeight >= 840.dp -> 340.dp
@@ -131,6 +149,8 @@ fun NowPlayingScreen(
                 .fillMaxWidth()
                 .fillMaxSize()
                 .then(if (compactLayout) Modifier.verticalScroll(scrollState) else Modifier)
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .padding(horizontal = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Top,
@@ -138,7 +158,7 @@ fun NowPlayingScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 46.dp),
+                    .padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -186,12 +206,7 @@ fun NowPlayingScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(current?.title ?: "Nothing playing", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    current?.let { "${it.artist} - ${it.album}" } ?: "Pick a song from your library",
-                    color = GoldDark,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                TrackMetadata(track = current)
                 Spacer(modifier = Modifier.height(if (compactLayout) 14.dp else 10.dp))
                 ProgressBar(playback = playback, onSeek = onSeek)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
@@ -261,6 +276,55 @@ fun NowPlayingScreen(
 }
 
 @Composable
+private fun TrackMetadata(track: Track?) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = track?.title ?: "Nothing playing",
+            modifier = Modifier.fillMaxWidth(),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.headlineSmall,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        if (track == null) {
+            Text(
+                text = "Pick a song from your library",
+                modifier = Modifier.fillMaxWidth(),
+                color = GoldDark,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        } else {
+            Text(
+                text = track.artist,
+                modifier = Modifier.fillMaxWidth(),
+                color = GoldDark,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = track.album,
+                modifier = Modifier.fillMaxWidth(),
+                color = Dim,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+@Composable
 private fun TransportControls(
     playback: PlaybackState,
     transportEnabled: Boolean,
@@ -290,29 +354,7 @@ private fun TransportControls(
                 tint = if (transportEnabled) MaterialTheme.colorScheme.onSurface else Dim,
             )
         }
-        Box(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(
-                    Brush.verticalGradient(
-                        if (transportEnabled) {
-                            listOf(Gold, GoldDark)
-                        } else {
-                            listOf(Dim.copy(alpha = 0.45f), Dim.copy(alpha = 0.25f))
-                        },
-                    ),
-                )
-                .padding(18.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            IconButton(onClick = onPlayPause, enabled = transportEnabled) {
-                Icon(
-                    if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (playback.isPlaying) "Pause" else "Play",
-                    tint = if (transportEnabled) Ink else Dim,
-                )
-            }
-        }
+        PlayButton(isPlaying = playback.isPlaying, enabled = transportEnabled, onClick = onPlayPause)
         IconButton(onClick = onNext, enabled = transportEnabled) {
             Icon(
                 Icons.Rounded.SkipNext,
@@ -381,6 +423,7 @@ private fun AddToPlaylistDialog(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QueueDialog(
     playback: PlaybackState,
@@ -389,58 +432,142 @@ private fun QueueDialog(
     onRemoveIndex: (Int) -> Unit,
     onMoveIndex: (Int, Int) -> Unit,
 ) {
-    AlertDialog(
+    // Shown in the order tracks will actually play, so shuffle is reflected. Reordering is
+    // offered only in normal order, where "move up" means what it says.
+    val order = playback.queueIndicesInPlayOrder()
+    val canReorder = !playback.shuffle
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = order.indexOf(playback.index).coerceAtLeast(0),
+    )
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("Queue") },
-        text = {
-            LazyColumn(
-                modifier = Modifier.heightIn(max = 420.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                itemsIndexed(playback.queue, key = { index, track -> "${track.id}-$index" }) { index, track ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TrackRow(
-                            modifier = Modifier.weight(1f),
-                            number = index + 1,
-                            title = track.title,
-                            subtitle = "${track.artist} - ${track.album}",
-                            duration = track.duration,
-                            color = track.color,
-                            artworkUri = track.artworkUri,
-                            playing = queueItemPlaying(playback, index, track),
-                            onClick = { onPlayIndex(index) },
-                        )
-                        IconButton(onClick = { onMoveIndex(index, -1) }, enabled = index > 0) {
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = com.bluex.ui.theme.Surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Queue", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            Text(
+                text = if (playback.shuffle) "SHUFFLED · ${countLabel(order.size, "song")}" else countLabel(order.size, "song").uppercase(),
+                color = Dim,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.padding(bottom = 16.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            itemsIndexed(order, key = { _, queueIndex -> "${playback.queue[queueIndex].id}-$queueIndex" }) { position, queueIndex ->
+                val track = playback.queue[queueIndex]
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TrackRow(
+                        modifier = Modifier.weight(1f),
+                        number = position + 1,
+                        title = track.title,
+                        subtitle = "${track.artist} · ${track.album}",
+                        color = track.color,
+                        artworkUri = track.artworkUri,
+                        playing = queueItemPlaying(playback, queueIndex, track),
+                        onClick = { onPlayIndex(queueIndex) },
+                    )
+                    if (canReorder) {
+                        IconButton(onClick = { onMoveIndex(queueIndex, -1) }, enabled = queueIndex > 0) {
                             Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up", tint = Dim)
                         }
-                        IconButton(onClick = { onMoveIndex(index, 1) }, enabled = index < playback.queue.lastIndex) {
+                        IconButton(onClick = { onMoveIndex(queueIndex, 1) }, enabled = queueIndex < playback.queue.lastIndex) {
                             Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down", tint = Dim)
                         }
-                        IconButton(onClick = { onRemoveIndex(index) }) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "Remove from queue", tint = Dim)
-                        }
+                    }
+                    IconButton(onClick = { onRemoveIndex(queueIndex) }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Remove from queue", tint = Dim)
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Done")
-            }
-        },
-        containerColor = com.bluex.ui.theme.Surface,
-        titleContentColor = MaterialTheme.colorScheme.onSurface,
-        textContentColor = MaterialTheme.colorScheme.onSurface,
-    )
+        }
+    }
+}
+
+@Composable
+private fun PlayButton(isPlaying: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    // 62dp gold disc with a warm glow, per the design spec; the glow is the only one in the app.
+    Box(
+        modifier = Modifier
+            .size(62.dp)
+            .shadow(
+                elevation = if (enabled) 14.dp else 0.dp,
+                shape = CircleShape,
+                ambientColor = GoldDeep,
+                spotColor = GoldDeep,
+            )
+            .clip(CircleShape)
+            .background(
+                Brush.verticalGradient(
+                    if (enabled) listOf(Gold, GoldDeep) else listOf(Dim.copy(alpha = 0.45f), Dim.copy(alpha = 0.25f)),
+                ),
+            )
+            .clickable(
+                enabled = enabled,
+                onClickLabel = if (isPlaying) "Pause" else "Play",
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+            contentDescription = if (isPlaying) "Pause" else "Play",
+            tint = if (enabled) Ink else Dim,
+            modifier = Modifier.size(30.dp),
+        )
+    }
+}
+
+@Composable
+private fun ArtworkBackdrop(artworkUri: String?) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (!artworkUri.isNullOrBlank()) {
+            // Blur needs Android 12+; on older versions the low alpha keeps the art a faint wash.
+            AsyncImage(
+                model = artworkUri,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .blur(48.dp)
+                    .alpha(0.28f),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(listOf(BackgroundTop.copy(alpha = 0.72f), Ink.copy(alpha = 0.94f), Ink))),
+        )
+    }
 }
 
 @Composable
 private fun ProgressBar(playback: PlaybackState, onSeek: (Long) -> Unit) {
     val fraction = playbackProgressFraction(playback.positionMs, playback.durationMs)
+    // While dragging, show the thumb and time where the finger is; seek once on release
+    // instead of sending a seek for every drag frame.
+    var dragFraction by remember { mutableStateOf<Float?>(null) }
+    val shownFraction = dragFraction ?: fraction
+    val shownPositionMs = dragFraction?.let { (playback.durationMs * it).toLong() } ?: playback.positionMs
     Column(modifier = Modifier.fillMaxWidth()) {
         Slider(
-            value = fraction,
-            onValueChange = { value -> onSeek((playback.durationMs * value).toLong()) },
+            value = shownFraction,
+            onValueChange = { value -> dragFraction = value },
+            onValueChangeFinished = {
+                dragFraction?.let { onSeek((playback.durationMs * it).toLong()) }
+                dragFraction = null
+            },
             enabled = playback.durationMs > 0L,
             colors = SliderDefaults.colors(
                 thumbColor = Gold,
@@ -456,12 +583,12 @@ private fun ProgressBar(playback: PlaybackState, onSeek: (Long) -> Unit) {
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
-                formatPlaybackTime(elapsedPlaybackTime(playback.positionMs, playback.durationMs)),
+                formatPlaybackTime(elapsedPlaybackTime(shownPositionMs, playback.durationMs)),
                 color = GoldDark,
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(
-                "-${formatPlaybackTime(remainingPlaybackTime(playback.positionMs, playback.durationMs))}",
+                "-${formatPlaybackTime(remainingPlaybackTime(shownPositionMs, playback.durationMs))}",
                 color = GoldDark,
                 style = MaterialTheme.typography.bodySmall,
             )

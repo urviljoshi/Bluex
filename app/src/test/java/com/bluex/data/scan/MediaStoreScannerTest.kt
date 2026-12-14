@@ -93,4 +93,11 @@ class MediaStoreScannerTest {
             mediaStoreAudioSortOrder(),
         )
     }
+
+    @Test
+    fun albumArtworkUsesThumbnailUriOnAndroid10AndLegacyUriBefore() {
+        assertEquals("content://media/external/audio/albums/9", albumArtworkUri(9, sdkInt = 29))
+        assertEquals("content://media/external/audio/albumart/9", albumArtworkUri(9, sdkInt = 28))
+        assertEquals(null, albumArtworkUri(0, sdkInt = 34))
+    }
 }

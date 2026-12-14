@@ -1,10 +1,14 @@
 package com.bluex.data.source
 
 import com.bluex.data.db.TrackEntity
+import com.bluex.data.db.toDomain
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class LocalSourceTest {
+    private fun mediaMetadataBuilder(track: TrackEntity?) =
+        com.bluex.data.source.mediaMetadataBuilder(track?.toDomain())
+
     @Test
     fun mediaMetadataIncludesNotificationFields() {
         val metadata = mediaMetadataBuilder(

@@ -2,10 +2,11 @@ package com.bluex.player
 
 import android.content.ComponentName
 import android.content.Context
-import android.widget.Toast
 import androidx.core.content.ContextCompat
+import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.bluex.data.model.PlaybackState
@@ -21,7 +22,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -40,6 +43,10 @@ class PlayerController @Inject constructor(
     private var controller: MediaController? = null
     private var observedController: MediaController? = null
     private var queue: List<Track> = emptyList()
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    private var cachedOrderTimeline: Timeline? = null
+    private var cachedOrderShuffle = false
+    private var cachedPlayOrder: List<Int> = emptyList()
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             publishState(player)
@@ -51,6 +58,7 @@ class PlayerController @Inject constructor(
     }
 
     override val playbackState: StateFlow<PlaybackState> = _playbackState
+    override val messages: SharedFlow<String> = _messages
 
     init {
         scope.launch {
@@ -67,7 +75,7 @@ class PlayerController @Inject constructor(
         val mediaController = connectedController()
         queue = tracks
         val boundedIndex = startIndex.coerceIn(0, tracks.lastIndex)
-        val mediaItems = tracks.map { localSource.mediaItem(it.id) }
+        val mediaItems = tracks.map(localSource::mediaItem)
         withContext(Dispatchers.Main.immediate) {
             mediaController.setMediaItems(mediaItems, boundedIndex, 0L)
             mediaController.prepare()
@@ -87,7 +95,7 @@ class PlayerController @Inject constructor(
         val mediaController = connectedController()
         queue = tracks
         val boundedIndex = startIndex.coerceIn(0, tracks.lastIndex)
-        val mediaItems = tracks.map { localSource.mediaItem(it.id) }
+        val mediaItems = tracks.map(localSource::mediaItem)
         withContext(Dispatchers.Main.immediate) {
             mediaController.setMediaItems(mediaItems, boundedIndex, boundedSeekPositionMs(positionMs))
             mediaController.shuffleModeEnabled = shuffle
@@ -112,7 +120,8 @@ class PlayerController @Inject constructor(
 
     override fun previous() {
         controller?.let {
-            it.seekToPreviousMediaItem()
+            // Restarts the current track when past the first few seconds, like every other player.
+            it.seekToPrevious()
             publishState(it)
         }
     }
@@ -144,7 +153,7 @@ class PlayerController @Inject constructor(
 
     override suspend fun playNext(track: Track) {
         val mediaController = connectedController()
-        val mediaItem = localSource.mediaItem(track.id)
+        val mediaItem = localSource.mediaItem(track)
         withContext(Dispatchers.Main.immediate) {
             if (queue.isEmpty()) {
                 queue = listOf(track)
@@ -162,7 +171,7 @@ class PlayerController @Inject constructor(
 
     override suspend fun addToQueue(track: Track) {
         val mediaController = connectedController()
-        val mediaItem = localSource.mediaItem(track.id)
+        val mediaItem = localSource.mediaItem(track)
         withContext(Dispatchers.Main.immediate) {
             if (queue.isEmpty()) {
                 queue = listOf(track)
@@ -174,6 +183,14 @@ class PlayerController @Inject constructor(
             }
             publishState(mediaController)
         }
+    }
+
+    override fun skipToQueueIndex(index: Int) {
+        val mediaController = controller ?: return
+        if (index !in queue.indices) return
+        mediaController.seekToDefaultPosition(index)
+        mediaController.play()
+        publishState(mediaController)
     }
 
     override fun removeQueueItem(index: Int) {
@@ -196,7 +213,7 @@ class PlayerController @Inject constructor(
     }
 
     private fun skipMissingOrBadItem(player: Player) {
-        Toast.makeText(context, "Skipping unavailable track", Toast.LENGTH_SHORT).show()
+        _messages.tryEmit("Skipped a track that couldn't be played")
         val failedIndex = currentQueueIndex(queue.size, player.currentMediaItemIndex)
         val canAdvance = failedIndex
             ?.let { failedQueueItemHasNext(queue.size, it) }
@@ -265,7 +282,19 @@ class PlayerController @Inject constructor(
                 Player.REPEAT_MODE_ONE -> RepeatMode.ONE
                 else -> RepeatMode.OFF
             },
+            playOrder = playOrder(player),
         )
+    }
+
+    /** Play order from the player's timeline; cached because it only changes with the timeline or shuffle. */
+    private fun playOrder(player: Player): List<Int> {
+        val timeline = player.currentTimeline
+        val shuffle = player.shuffleModeEnabled
+        if (timeline === cachedOrderTimeline && shuffle == cachedOrderShuffle) return cachedPlayOrder
+        cachedOrderTimeline = timeline
+        cachedOrderShuffle = shuffle
+        cachedPlayOrder = if (!shuffle || timeline.isEmpty) emptyList() else timelinePlayOrder(timeline)
+        return cachedPlayOrder
     }
 
     private fun RepeatMode.toPlayerRepeatMode(): Int {
@@ -275,6 +304,16 @@ class PlayerController @Inject constructor(
             RepeatMode.OFF -> Player.REPEAT_MODE_OFF
         }
     }
+}
+
+private fun timelinePlayOrder(timeline: Timeline): List<Int> {
+    val order = ArrayList<Int>(timeline.windowCount)
+    var index = timeline.getFirstWindowIndex(true)
+    while (index != C.INDEX_UNSET && order.size < timeline.windowCount) {
+        order += index
+        index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, true)
+    }
+    return order
 }
 
 internal fun moveQueueTargetIndex(queueSize: Int, index: Int, delta: Int): Int? {

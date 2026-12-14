@@ -34,6 +34,19 @@ class HomeScreenTest {
         assertEquals(listOf(compilation), recentAlbums(listOf(track), listOf(compilation)))
     }
 
+    @Test
+    fun recentlyAddedAlbumsAreNewestFirstWithoutDuplicates() {
+        val inRainbows = album("In Rainbows", "Radiohead")
+        val currents = album("Currents", "Tame Impala")
+        val tracks = listOf(
+            track("Weird Fishes", "Radiohead", "In Rainbows").copy(dateAdded = 100),
+            track("Let It Happen", "Tame Impala", "Currents").copy(dateAdded = 300),
+            track("Nude", "Radiohead", "In Rainbows").copy(dateAdded = 200),
+        )
+
+        assertEquals(listOf(currents, inRainbows), recentlyAddedAlbums(tracks, listOf(inRainbows, currents)))
+    }
+
     private fun album(title: String, artist: String) = Album(
         id = "$title|$artist",
         title = title,

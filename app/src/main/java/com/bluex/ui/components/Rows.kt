@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,12 +26,17 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.layout.padding
+import com.bluex.ui.theme.Line
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -149,6 +153,7 @@ private fun PlayingBars() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrackActionsDialog(
     track: Track,
@@ -164,93 +169,94 @@ fun TrackActionsDialog(
     onRemoveFromCollection: ((Track) -> Unit)? = null,
     removeFromCollectionLabel: String = "Remove",
 ) {
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(track.title) },
-        text = {
-            LazyColumn(
-                modifier = Modifier.heightIn(max = 420.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item {
-                    TextButton(onClick = { onPlayNext(track); onDismiss() }) {
-                        Icon(Icons.Rounded.SkipNext, contentDescription = null, tint = Gold)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Play next")
-                    }
-                }
-                item {
-                    TextButton(onClick = { onAddToQueue(track); onDismiss() }) {
-                        Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = Gold)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Add to queue")
-                    }
-                }
-                item {
-                    TextButton(onClick = { onToggleLike(track); onDismiss() }) {
-                        Icon(
-                            if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            contentDescription = null,
-                            tint = Gold,
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (liked) "Unlike" else "Like")
-                    }
-                }
-                if (onGoToAlbum != null) {
-                    item {
-                        TextButton(onClick = { onGoToAlbum(track); onDismiss() }) {
-                            Icon(Icons.Rounded.Album, contentDescription = null, tint = Gold)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Go to album")
-                        }
-                    }
-                }
-                if (onGoToArtist != null) {
-                    item {
-                        TextButton(onClick = { onGoToArtist(track); onDismiss() }) {
-                            Icon(Icons.Rounded.Person, contentDescription = null, tint = Gold)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Go to artist")
-                        }
-                    }
-                }
-                if (onRemoveFromCollection != null) {
-                    item {
-                        TextButton(onClick = { onRemoveFromCollection(track); onDismiss() }) {
-                            Icon(Icons.Rounded.Delete, contentDescription = null, tint = Gold)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(removeFromCollectionLabel)
-                        }
-                    }
-                }
-                if (playlists.isNotEmpty()) {
-                    item {
-                        Text(
-                            text = "Add to playlist",
-                            color = Dim,
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
-                    items(playlists, key = { it.id }) { playlist ->
-                        TextButton(onClick = { onAddToPlaylist(playlist, track); onDismiss() }) {
-                            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null, tint = Gold)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(playlist.name)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Done")
-            }
-        },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Surface,
-        titleContentColor = MaterialTheme.colorScheme.onSurface,
-        textContentColor = MaterialTheme.colorScheme.onSurface,
-    )
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        LazyColumn(modifier = Modifier.padding(bottom = 24.dp)) {
+            item {
+                Row(
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CoverArt(color = track.color, artworkUri = track.artworkUri, modifier = Modifier.size(48.dp), radius = 8.dp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = track.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "${track.artist} · ${track.album}",
+                            color = Dim,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                HorizontalDivider(color = Line)
+            }
+            item { SheetAction(Icons.Rounded.SkipNext, "Play next") { onPlayNext(track); onDismiss() } }
+            item { SheetAction(Icons.AutoMirrored.Rounded.QueueMusic, "Add to queue") { onAddToQueue(track); onDismiss() } }
+            item {
+                SheetAction(
+                    if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    if (liked) "Remove from Liked Songs" else "Add to Liked Songs",
+                ) { onToggleLike(track); onDismiss() }
+            }
+            if (onGoToAlbum != null) {
+                item { SheetAction(Icons.Rounded.Album, "Go to album") { onGoToAlbum(track); onDismiss() } }
+            }
+            if (onGoToArtist != null) {
+                item { SheetAction(Icons.Rounded.Person, "Go to artist") { onGoToArtist(track); onDismiss() } }
+            }
+            if (onRemoveFromCollection != null) {
+                item {
+                    SheetAction(Icons.Rounded.Delete, removeFromCollectionLabel) {
+                        onRemoveFromCollection(track)
+                        onDismiss()
+                    }
+                }
+            }
+            if (playlists.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "ADD TO PLAYLIST",
+                        color = Dim,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp),
+                    )
+                }
+                items(playlists, key = { it.id }) { playlist ->
+                    SheetAction(Icons.AutoMirrored.Rounded.PlaylistAdd, playlist.name) {
+                        onAddToPlaylist(playlist, track)
+                        onDismiss()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = Gold)
+        Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable
@@ -285,16 +291,6 @@ fun NavRow(
                 contentDescription = null,
                 tint = Dim,
             )
-        }
-    }
-}
-
-@Composable
-fun RowPadding(content: @Composable () -> Unit) {
-    Box(modifier = Modifier.fillMaxWidth()) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Spacer(modifier = Modifier.size(1.dp))
-            content()
         }
     }
 }

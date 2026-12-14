@@ -1,11 +1,15 @@
 package com.bluex.ui.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.isActive
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,7 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -42,17 +45,24 @@ fun Turntable(
     color: CoverColor? = null,
     size: Dp = 230.dp,
 ) {
-    val transition = rememberInfiniteTransition(label = "record-spin")
-    val degrees by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "record-degrees",
-    )
     val shouldSpin = isPlaying && !reduceMotion
+    // Holds its angle when paused instead of snapping back to 0, and is read only in the
+    // graphics layer so spinning redraws the disc without recomposing every frame.
+    val rotation = remember { Animatable(0f) }
+    LaunchedEffect(shouldSpin) {
+        if (!shouldSpin) return@LaunchedEffect
+        while (isActive) {
+            val start = rotation.value % 360f
+            rotation.snapTo(start)
+            rotation.animateTo(start + 360f, tween(durationMillis = 5_000, easing = LinearEasing))
+        }
+    }
+    // The tonearm rests off the record when paused and swings onto it when playing.
+    val armAngle by animateFloatAsState(
+        targetValue = if (isPlaying) 0f else -14f,
+        animationSpec = if (reduceMotion) snap() else tween(durationMillis = 600),
+        label = "tonearm",
+    )
     val recordSize = size * 0.86f
     val labelSize = size * 0.34f
 
@@ -60,7 +70,7 @@ fun Turntable(
         Box(
             modifier = Modifier
                 .size(recordSize)
-                .rotate(if (shouldSpin) degrees else 0f)
+                .graphicsLayer { rotationZ = rotation.value }
                 .clip(CircleShape)
                 .background(discBrush(color))
                 .border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape),
@@ -115,7 +125,15 @@ fun Turntable(
                     .background(Ink, CircleShape),
             )
         }
-        ToneArm(modifier = Modifier.align(Alignment.TopEnd))
+        ToneArm(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .graphicsLayer {
+                    // Pivot around the arm's base, drawn 18dp in from the top-right corner.
+                    transformOrigin = TransformOrigin((88f - 18f) / 88f, 18f / 88f)
+                    rotationZ = armAngle
+                },
+        )
     }
 }
 

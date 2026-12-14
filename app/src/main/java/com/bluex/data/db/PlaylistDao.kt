@@ -17,9 +17,10 @@ data class PlaylistProjection(
 interface PlaylistDao {
     @Query(
         """
-        SELECT playlists.id, playlists.name, COUNT(playlist_tracks.trackId) AS trackCount
+        SELECT playlists.id, playlists.name, COUNT(tracks.id) AS trackCount
         FROM playlists
         LEFT JOIN playlist_tracks ON playlists.id = playlist_tracks.playlistId
+        LEFT JOIN tracks ON tracks.id = playlist_tracks.trackId AND tracks.missingSince IS NULL
         GROUP BY playlists.id
         ORDER BY playlists.updatedAt DESC, playlists.id DESC
         """,
@@ -31,6 +32,7 @@ interface PlaylistDao {
         SELECT tracks.* FROM tracks
         INNER JOIN playlist_tracks ON tracks.id = playlist_tracks.trackId
         WHERE playlist_tracks.playlistId = :playlistId
+          AND tracks.missingSince IS NULL
         ORDER BY playlist_tracks.position ASC, tracks.id ASC
         """,
     )

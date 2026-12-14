@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,7 +81,7 @@ fun LibraryScreen(
     onToggleLike: (Track) -> Unit,
     onSongSort: (SongSort) -> Unit,
 ) {
-    var selectedTab by remember { mutableStateOf(LibraryTab.Songs) }
+    var selectedTab by rememberSaveable { mutableStateOf(LibraryTab.Songs) }
     var sortMenuOpen by remember { mutableStateOf(false) }
     var actionTrack by remember { mutableStateOf<Track?>(null) }
     val sortedTracks = remember(tracks, songSort) {

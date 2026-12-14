@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -31,6 +32,8 @@ class PlaybackRepository private constructor(
     startBackgroundJobs: Boolean,
 ) {
     val playbackState: StateFlow<PlaybackState> = playerController.playbackState
+    val messages: Flow<String> = playerController.messages
+    private var lastSavedTrackIds: List<Long>? = null
     private var lastSavedStateKey: String? = null
     private var lastRecordedTrackId: Long? = null
     private var lastRecordedAtMs: Long = 0
@@ -113,7 +116,7 @@ class PlaybackRepository private constructor(
         if (tracks.isEmpty()) {
             if (state != null) {
                 savedQueueDao.clearQueue()
-                lastSavedStateKey = null
+                forgetSavedQueue()
             }
             return
         }
@@ -168,6 +171,11 @@ class PlaybackRepository private constructor(
         persistCurrentQueueIfQueueChanged(before)
     }
 
+    fun skipToQueueIndex(index: Int) {
+        playerController.skipToQueueIndex(index)
+        persistSoon()
+    }
+
     suspend fun removeQueueItem(index: Int) {
         val before = playerController.playbackState.value.queueEditKey()
         playerController.removeQueueItem(index)
@@ -175,7 +183,7 @@ class PlaybackRepository private constructor(
         if (state.queueEditKey() == before) return
         if (state.queue.isEmpty()) {
             savedQueueDao.clearQueue()
-            lastSavedStateKey = null
+            forgetSavedQueue()
         } else {
             persistCurrentQueue()
         }
@@ -206,42 +214,47 @@ class PlaybackRepository private constructor(
         }
     }
 
+    private fun forgetSavedQueue() {
+        lastSavedTrackIds = null
+        lastSavedStateKey = null
+    }
+
+    /**
+     * Persists the queue. The item rows are rewritten only when the queue itself changed;
+     * position, index and modes go to the single state row. Saving position every few seconds
+     * used to rewrite every queue row, which is thousands of writes for a library-wide queue.
+     */
     private suspend fun saveQueue(state: PlaybackState) {
         val tracks = state.queue
         if (tracks.isEmpty()) return
-        val boundedIndex = state.index.coerceIn(0, tracks.lastIndex)
-        val boundedPositionMs = restoredQueuePositionMs(state.positionMs)
-        val items = tracks.mapIndexed { index, track ->
-            val trackId = track.id.toLongOrNull()
-            if (trackId == null) {
+        val trackIds = tracks.map { track ->
+            track.id.toLongOrNull() ?: run {
                 savedQueueDao.clearQueue()
-                lastSavedStateKey = null
+                forgetSavedQueue()
                 return
             }
-            SavedQueueItemEntity(position = index, trackId = trackId)
         }
-        val savedStateKey = buildString {
-            append(tracks.joinToString(",") { it.id })
-            append('|')
-            append(boundedIndex)
-            append('|')
-            append(boundedPositionMs / 1_000)
-            append('|')
-            append(state.shuffle)
-            append('|')
-            append(state.repeat.name)
-        }
-        if (savedStateKey == lastSavedStateKey) return
-        savedQueueDao.saveQueue(
-            items = items,
-            state = SavedQueueStateEntity(
-                currentIndex = boundedIndex,
-                positionMs = boundedPositionMs,
-                shuffle = state.shuffle,
-                repeat = state.repeat.name,
-                updatedAt = System.currentTimeMillis(),
-            ),
+        val boundedIndex = state.index.coerceIn(0, tracks.lastIndex)
+        val boundedPositionMs = restoredQueuePositionMs(state.positionMs)
+        val savedStateKey = "$boundedIndex|${boundedPositionMs / 1_000}|${state.shuffle}|${state.repeat.name}"
+        val queueChanged = trackIds != lastSavedTrackIds
+        if (!queueChanged && savedStateKey == lastSavedStateKey) return
+        val stateEntity = SavedQueueStateEntity(
+            currentIndex = boundedIndex,
+            positionMs = boundedPositionMs,
+            shuffle = state.shuffle,
+            repeat = state.repeat.name,
+            updatedAt = System.currentTimeMillis(),
         )
+        if (queueChanged) {
+            savedQueueDao.saveQueue(
+                items = trackIds.mapIndexed { index, id -> SavedQueueItemEntity(position = index, trackId = id) },
+                state = stateEntity,
+            )
+            lastSavedTrackIds = trackIds
+        } else {
+            savedQueueDao.saveState(stateEntity)
+        }
         lastSavedStateKey = savedStateKey
     }
 
